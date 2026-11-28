@@ -27,10 +27,11 @@ daily files backup. This repository tracks which plugins are allowed and why.
 
 ## Installed plugins
 
-None yet (Phase 5).
+Playback Reporting 19.0.0.0 (Phase 5), besides the bundled metadata plugins; see
+[docs/plugins-and-sources.md](../docs/plugins-and-sources.md).
 
 ## Custom plugins
 
-Built only when no built-in mechanism (M3U tuner, XMLTV, HDHomeRun, `.strm`, official plugin)
-fits. A custom plugin lives in its own repository (own CI, versioning, `targetAbi`), built against
+Built only when no built-in mechanism (`.strm`, official plugin) fits. A custom plugin lives in its
+own repository (own CI, versioning, `targetAbi`), built against
 `Jellyfin.Controller`/`Jellyfin.Model` 12.4.x, and is served from a project plugin manifest.

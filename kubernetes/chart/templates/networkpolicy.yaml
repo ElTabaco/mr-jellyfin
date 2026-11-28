@@ -11,7 +11,7 @@ spec:
   podSelector:
     matchLabels:
       {{- include "jf.selectorLabels" . | nindent 6 }}
-  # Ingress only. Egress stays open: metadata providers, NAS, authorized stream sources.
+  # Ingress only. Egress stays open: metadata providers, NAS.
   policyTypes:
     - Ingress
   ingress:

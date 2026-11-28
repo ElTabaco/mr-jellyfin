@@ -13,7 +13,7 @@ k3s cluster, deployed by Argo CD from this repository. LAN only.
 | Media | Synology DS220+ `nasName.local:/volumeUSBX/usbshare/media` (USB SSD, 458 GB) over NFSv4.1, read-only |
 | State | node-local SSD on mr2: `/var/lib/mr-jellyfin/{config,cache}` |
 | Backups | daily 03:15 Europe/Zurich to `mr0.local:/srv/nfs4/homes/mr/jellyfin/backup`, 14 kept |
-| Status | In production (Phase 7 acceptance passed 2026-11-11): VA-API, live TV + guide, monitoring and alerts; see [docs/phase-log.md](docs/phase-log.md) |
+| Status | In production (Phase 7 acceptance passed 2026-11-11): VA-API, monitoring and alerts; see [docs/phase-log.md](docs/phase-log.md) |
 
 ## Repository layout
 
@@ -54,9 +54,7 @@ scripts/
   restore.sh                      list / restore files backup / stage API archive
   healthcheck.sh                  HTTP + Kubernetes + Argo CD health
   check-no-secrets.sh             secret scan (CI)
-  configure-transcoding.py        apply the verified VA-API settings through the Jellyfin API
-  configure-livetv.py             register the Git channel list as M3U tuner, refresh the guide
-  check-livetv.py                 availability check of every live TV channel (run on the LAN)
+  configure-transcoding.py        apply the verified VA-API encoding + trickplay settings through the Jellyfin API
   loadtest/                       four-viewer load test: media generator, synthetic clients, in-pod sampler, analysis
 .github/workflows/                validate.yml, check-secrets.yml
 ```
@@ -69,7 +67,6 @@ scripts/
 | 80 | TCP/HTTP | Service `mr-do-jellyfin` port `http-80` (`service.extraPorts`) -> container `http` (8096) | same as 8096, URL without port |
 | 9594 | TCP/HTTP | exporter sidecar (only if `exporter.enabled`) | jellyfin_exporter metrics for Prometheus |
 | 8080 | TCP/HTTP | generic-device-plugin pod (kube-system, mr2) | plugin health/metrics (not exposed) |
-| 3000 | TCP/HTTP | Service `mr-do-jellyfin-epg` (ClusterIP, only if `liveTv.epg.enabled`) | programme guide `/guide-clean.xml` (Jellyfin reads it), raw `/guide.xml`, reduced live masters `/pin/<channel>.m3u8`; NetworkPolicy: only the Jellyfin pod |
 
 - `externalTrafficPolicy: Local`: client IP preserved (Jellyfin LAN detection), IP announced from mr2.
 - `loadBalancerSourceRanges: 192.168.0.0/24` and a NetworkPolicy (LAN CIDR, `monitoring` namespace, backup job).
@@ -86,12 +83,6 @@ scripts/
 | `mr-do-jellyfin-pvc-backup` | `/backup` (backup job only) | NFS PV, Retain | `mr0.local:/srv/nfs4/homes/mr/jellyfin/backup` | 50Gi | RWX |
 | `transcode` | `/transcode` | emptyDir | mr2 node disk | limit 30Gi | wiped on restart |
 | `tmp` | `/tmp`, `/var/tmp` (subPath `var-tmp`) | emptyDir | mr2 node disk | limit 2Gi (shared) | wiped on restart |
-| `livetv` | `/livetv` (`channels.m3u`) | ConfigMap `mr-do-jellyfin-livetv` | rendered from `liveTv.channels` | - | read-only |
-| guide `public` | `/epg/public` (epg pod: `guide.xml`, `guide-clean.xml`) | emptyDir | mr2 node disk | limit 256Mi | rebuilt at pod start (grab at startup) |
-| guide `channels` | `/epg/public/channels.xml` (subPath) | ConfigMap `mr-do-jellyfin-epg` | rendered from `liveTv.channels[].epgSite*` | - | read-only |
-| guide `tmp` | `/tmp` (epg pod, `HOME`) | emptyDir | mr2 node disk | limit 512Mi | wiped on restart |
-| guide `pin` | `/pin` (pin sidecar: `pins.txt`, `pin.awk`) | ConfigMap `mr-do-jellyfin-epg` | rendered from `liveTv.channels[].pinResolution` | - | read-only |
-| guide `pin-tmp` | `/tmp` (pin sidecar) | emptyDir | mr2 node disk | limit 16Mi | wiped on restart |
 
 Contents of `/config` (Jellyfin data dir, official image layout):
 `config/` server settings (`system.xml`, `encoding.xml`, `network.xml`, ...),
@@ -110,7 +101,7 @@ every PV has `persistentVolumeReclaimPolicy: Retain`.
 
 | Item | Value |
 |---|---|
-| UID / GID (Jellyfin, preflight, backup, restore, guide grabber + sanitize + pin sidecars) | `1000` / `1000` |
+| UID / GID (Jellyfin, preflight, backup, restore) | `1000` / `1000` |
 | UID / GID (exporter sidecar) | `65534` / `65534` (image `USER`) |
 | fsGroup | `1000` (`fsGroupChangePolicy: OnRootMismatch`) |
 | Supplemental group with GPU | `992` = `render` on mr2 (owner group of `/dev/dri/renderD128`) |
@@ -126,7 +117,6 @@ every PV has `persistentVolumeReclaimPolicy: Retain`.
 | `docker.io/jellyfin/jellyfin` | `12.4.20261026-211555` | `sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771` | Jellyfin, preflight init |
 | `docker.io/library/python` | `3.14.10-slim-trixie` | `sha256:9aaa474097d094040649f2162a627c0049b408f52138d980916788d80f04802f` | backup CronJob, restore pod |
 | `docker.io/rebelcore/jellyfin-exporter` | `v1.6.0` | `sha256:d1985ef9ad50b8924e74ee1dd12accd64936a65150375a8e190c2293b6e2678c` | exporter sidecar (Phase 6) |
-| `ghcr.io/iptv-org/epg` | `master` (upstream publishes no version tags) | `sha256:bac999d7d651bd50abb1ced4829bfbdc5846018fab1b254e2ab617a8299a9ebe` | guide grabber + sanitize and pin sidecars (Phase 5) |
 | `docker.io/squat/generic-device-plugin` | `7626d56` (release 0.2.0) | `sha256:11fa77056eb09661c08ab9760778eec7fded67b0119fff2536b064b28d1211c1` | GPU device plugin (Phase 4) |
 
 ## Environment variables
@@ -146,12 +136,6 @@ every PV has `persistentVolumeReclaimPolicy: Retain`.
 | exporter | `JELLYFIN_ADDRESS`, `JELLYFIN_TOKEN` | `http://127.0.0.1:8096`, Secret `mr-do-jellyfin-api-key`/`api-key` | `exporter.*` |
 | exporter | args `--collector.<name>` | `transcoding`, `tasks`, `storage` | `exporter.extraCollectors` |
 | restore | `ARCHIVE`, `MODE` | archive file name, `files` or `stage-api` | `scripts/restore.sh` |
-| epg | `HOME`, `TZ` | `/tmp`, `Europe/Zurich` | fixed, `timeZone` |
-| epg | `CRON_SCHEDULE`, `RUN_AT_STARTUP` | `30 4 * * *`, `true` | `liveTv.epg.schedule`, fixed |
-| epg | `DAYS`, `MAX_CONNECTIONS` | `3`, `2` | `liveTv.epg.days`, `liveTv.epg.maxConnections` |
-| epg | `NODE_OPTIONS` | `--max-old-space-size=1536` | `liveTv.epg.nodeHeapMb` |
-| sanitize (epg pod) | - | rewrites `guide.xml` -> `guide-clean.xml` every 300 s (drops empty `<star-rating>`) | fixed |
-| pin (epg pod) | - | every 300 s: master of each channel with `pinResolution` -> `/epg/public/pin/<slug>.m3u8` (slug = lower-case id, non-alphanumerics -> `-`) | `/pin/pins.txt`, `/pin/pin.awk` from ConfigMap `mr-do-jellyfin-epg` |
 
 Secrets are never in Git. The only Secret is `mr-do-jellyfin-api-key` (Jellyfin admin API key), created in
 Phase 3 with `kubectl create secret` ([docs/operations.md](docs/operations.md#api-key-secret)).
@@ -177,14 +161,6 @@ Defaults in `kubernetes/chart/values.yaml`; mr home lab overrides in `values-pro
 | `gpu.vaapiDevice` | `/dev/dri/renderD128` | - | VA-API device for the Jellyfin dashboard |
 | `exporter.enabled` | `false` | `true` | jellyfin_exporter sidecar (port `exporter.port` 9594, scrape annotation moves there) |
 | `exporter.extraCollectors` | `[]` | `[transcoding, tasks, storage]` | `--collector.<name>` flags in addition to media, playing, system, users |
-| `liveTv.enabled` | `false` | `true` | render the channel list ConfigMap and mount it |
-| `liveTv.mountPath` | `/livetv` | - | mount path; Jellyfin M3U tuner file `/livetv/channels.m3u` |
-| `liveTv.channels` | `[]` | 11 channels | `id` (tvg-id), `name`, `group`, `url` (HLS), `epgSite`, `epgSiteId`, `epgLang`, `pinResolution` (served reduced master, needs `liveTv.epg.enabled`) |
-| `liveTv.epg.enabled` | `false` | `true` | iptv-org/epg grabber + guide server (Deployment/Service `<release>-epg`) |
-| `liveTv.epg.image` | `ghcr.io/iptv-org/epg:master@sha256:bac999d7...` | - | only a moving tag upstream; pinned by digest |
-| `liveTv.epg.schedule` / `days` / `maxConnections` | `30 4 * * *` / `3` / `2` | - | grab schedule (cron, `timeZone`), guide days, parallel requests |
-| `liveTv.epg.nodeHeapMb` / `port` | `1536` / `3000` | - | Node.js heap (below the memory limit), service port; guide at `/guide.xml` |
-| `liveTv.epg.resources` | 20m/256Mi, limit 1 CPU/2Gi | - | grabber + file server |
 | `service.type` / `port` | `LoadBalancer` / `8096` | - | Service |
 | `service.extraPorts` | `[]` | `[80]` | additional Service ports -> container port 8096 (named `http-<port>`) |
 | `service.loadBalancerIP` | `""` | `192.168.0.5` | MetalLB IP (annotation `metallb.io/loadBalancerIPs`) |
@@ -220,13 +196,37 @@ Defaults in `kubernetes/chart/values.yaml`; mr home lab overrides in `values-pro
 | `backup.apiKeySecret` / `apiKeySecretKey` | `mr-do-jellyfin-api-key` / `api-key` | - | optional API key for `POST /Backup/Create` |
 | `backup.activeDeadlineSeconds` | `3600` | - | job timeout |
 | `backup.resources` | 50m/128Mi request, 1 CPU/512Mi limit | - | job resources |
-| `resources` | 1 CPU / 2Gi request, 6 CPU / 8Gi limit | - | Jellyfin container (tuned in Phase 6) |
+| `resources` | 1 CPU / 2Gi request, 6 CPU / 8Gi limit | - | Jellyfin container; reviewed 2026-11-28 against measured usage and kept ([docs/hardware-compatibility.md](docs/hardware-compatibility.md#resources-review-2026-11-28)) |
 | `probes.startup` | period 10s, failure 60, timeout 5s | - | up to 10 min for start/migrations |
 | `probes.liveness` | period 30s, failure 5, timeout 5s | - | `/health` |
 | `probes.readiness` | period 10s, failure 3, timeout 5s | - | `/health` |
 | `extraEnv` | `[]` | - | extra env for Jellyfin |
 
 Deployment strategy is `Recreate` with `replicas: 1` (SQLite database; never two instances).
+
+## Jellyfin server settings (API, `scripts/configure-transcoding.py`)
+
+Jellyfin keeps these in `/config/config/encoding.xml` and `system.xml`, not in the chart. The script
+reads the full object, changes only the keys below, writes it back and re-reads it (`--dry-run`
+prints the diff). Reasons and measurements: [docs/hardware-compatibility.md](docs/hardware-compatibility.md).
+
+| Setting | Value | Changed |
+|---|---|---|
+| `HardwareAccelerationType` / `VaapiDevice` | `vaapi` / `/dev/dri/renderD128` | - |
+| `HardwareDecodingCodecs` | `h264, hevc, vp9, av1` (10-bit HEVC + VP9 on, HEVC RExt off) | - |
+| `PreferSystemNativeHwDecoder` | `true` | - |
+| `EnableHardwareEncoding` | `true` | - |
+| `AllowHevcEncoding` | `true` | 2026-11-28 (was `false`) |
+| `AllowAv1Encoding` | `true` | 2026-11-28 (was `false`) |
+| `EnableTonemapping` / `EnableVppTonemapping` | `true` / `false` | - |
+| `EnableSegmentDeletion` / `SegmentKeepSeconds` | `true` / `720` | - |
+| `EnableThrottling` / `ThrottleDelaySeconds` | `true` / `180` | - |
+| `TrickplayOptions.EnableHwAcceleration` | `true` (VA-API decode + scale) | 2026-11-28 (was `false`) |
+| `TrickplayOptions.EnableHwEncoding` | `false` (no VA-API JPEG encoder on radeonsi) | - |
+
+Rollback of HEVC/AV1 output: `scripts/configure-transcoding.py --no-hevc-av1-encoding` sets both
+`Allow*Encoding` keys to `false` (all clients get H.264); see
+[docs/hardware-compatibility.md](docs/hardware-compatibility.md#jellyfin-settings-applied-by-scriptsconfigure-transcodingpy).
 
 ## Validation
 
