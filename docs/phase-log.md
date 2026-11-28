@@ -116,7 +116,7 @@ Playback (API test, Hellsing S01E01, h264 720x540 + aac in mp4):
 User accounts (2026-11-11, API): `schmutz`, `alexander`, `cose` - not admin, all libraries,
 remote access off, no content deletion, no control of other sessions. Initial random passwords only in
 the Hermes secret store (`JELLYFIN_PW_<NAME>`); users change them in the client (Settings > Profile).
-`alexander`: max parental rating 12, unrated movies/shows/trailers/Live TV/channel content blocked.
+`alexander`: max parental rating 12, unrated movies/shows/trailers/channel content blocked.
 Verified: with the current library (ratings TV-MA, CH-16, R) `alexander` sees no movie or series,
 `schmutz` sees all. User `liudmyla` was created by the owner in the dashboard.
 
@@ -149,30 +149,10 @@ Backup with API key: `BACKUP OK` - API archive `jellyfin-backup-20261111000536.z
 ## Phase 5 results (2026-11-11)
 
 - Owner: NAS DHCP reservation on the router done (NAS still 192.168.0.233, `riemerkNASS.local`).
-- Owner choices: plugin Playback Reporting; live TV with German-language public channels (ARD alpha,
-  KiKA, tagesschau24 + "ARD, ZDF, RTL, SRF, ORF and the most common German-language channels").
+- Owner choice: plugin Playback Reporting.
 - Playback Reporting 19.0.0.0 (ABI 12.0) installed from the official repository; pod restarted
   (`kubectl delete pod`), plugin `Active`.
-- 22 German/Austrian channel URLs tested; 11 configured (Git: `liveTv.channels`), the others are
-  geo-blocked, token-protected or only available from re-broadcasters:
-  [plugins-and-sources.md](plugins-and-sources.md).
-- Chart: `liveTv` values, ConfigMap `mr-do-jellyfin-livetv` mounted at `/livetv` (read-only).
-- Scripts: `configure-livetv.py` (M3U tuner + guide refresh), `check-livetv.py` (availability);
-  check from mr0: 11/11 OK.
-- After PR #5: Jellyfin restarted with `/livetv/channels.m3u`; `configure-livetv.py` added the M3U tuner;
-  11 channels in Jellyfin. Playback through the server (HLS remux, 0 ffmpeg errors): Das Erste and
-  KiKA 640x360 after 22 s / 18 s, ORF III 960x540 after 5 s -> variant playlists (PR #6).
-- Owner: programme guide yes (self-hosted grabber); alexander keeps Live TV blocked; Zattoo requested
-  -> not possible (no authorized interface, no plugin), see plugins-and-sources.md.
-- Guide grabber tested in a temporary restricted namespace (removed): 1350 programmes for 11 channels.
-- PR #7 deployed the guide; Jellyfin imported 0 programmes: its XMLTV reader throws on the empty
-  `<star-rating system="IMDb"/>` elements (all 678 ratings). PR #8: sanitize sidecar ->
-  `guide-clean.xml`; `configure-livetv.py --recreate-tuner` removed 9 duplicate channels left by the
-  URL change. Result: 11 channels, 82-219 upcoming programmes each.
-- Live playback through Jellyfin after PR #7/#8 (HLS remux, 0 errors): Das Erste 1920x1080 first
-  segment after 8.4 s (before: 640x360, 22 s), KiKA 1920x1080 5.0 s (before 640x360, 18 s),
-  tagesschau24 1280x720 5.9 s, 3sat 640x360 17.9 s (master playlist; variant URL contains a hash,
-  stability to be checked before pinning).
+- The TV part of Phase 5 (and its later changes) was removed on 2026-11-28; see the last section.
 
 ## Phase 6 results (2026-11-11)
 
@@ -197,11 +177,11 @@ Backup with API key: `BACKUP OK` - API archive `jellyfin-backup-20261111000536.z
 | Health (`scripts/healthcheck.sh` from the LAN; `WITH_KUBECTL=1 SKIP_HTTP=1` on mr0) | HEALTHY / HEALTHY: deployment available, 4 PVCs Bound, 0 restarts, Argo CD Synced/Healthy |
 | Argo CD | `mr-do-jellyfin`, `mr-do-jellyfin-gpu-device-plugin`, 4 x `mr-do-observer-*`: Synced/Healthy |
 | Scheduled backup | CronJob ran unattended 03:15 (11 s): `jellyfin-files-20261111-031500.tar.gz` + API archive |
-| Restore test with real data | newest archive restored into an isolated instance (temporary namespace, read-only backup mount, removed afterwards): checksum ok, `jellyfin.db` + `playback_reporting.db` restored, server started in 3.6 s; users (5, incl. parental limit), libraries (5), plugins (7), VA-API settings, live TV tuner + guide, item counts **identical to production** |
-| Restart resilience | Jellyfin + guide pods deleted: ready after 33 s, GPU re-allocated, users/libraries/plugins/settings/11 channels with programmes back, Prometheus `jellyfin_up` 1, no alert (below the 5 min threshold) |
+| Restore test with real data | newest archive restored into an isolated instance (temporary namespace, read-only backup mount, removed afterwards): checksum ok, `jellyfin.db` + `playback_reporting.db` restored, server started in 3.6 s; users (5, incl. parental limit), libraries (5), plugins (7), VA-API settings, item counts **identical to production** |
+| Restart resilience | Jellyfin pod deleted: ready after 33 s, GPU re-allocated, users/libraries/plugins/settings back, Prometheus `jellyfin_up` 1, no alert (below the 5 min threshold) |
 | Alerts | end-to-end fire + resolve through CallMeBot (Phase 6) |
 | Capacity | four-viewer test passed (Phase 6) |
-| Docs | every Helm value, env var, port, volume, image, UID in README; guide grabber rows added |
+| Docs | every Helm value, env var, port, volume, image, UID in README |
 
 Changes in Phase 7:
 
@@ -214,12 +194,6 @@ Changes in Phase 7:
 - Restore finding: the restored `encoding.xml` points to `/transcode`; an instance without that
   mount fails to start (`UnauthorizedAccessException '/transcode'`). The chart always mounts it; a
   manual DR instance needs it too ([backup-recovery.md](backup-recovery.md)).
-- Zattoo TODO closed: Zattoo AGB (valid from 2025-09-01) 1.6/4.4 (private use, no access for third
-  parties), 4.1 (no credentials to third parties), 2.8 (no simultaneous use on several devices unless
-  offered), 4.2 (no circumvention of access controls), 5.1.5 (no decompiling). A server-side
-  integration based on rbuehlma/pvr.zattoo (private app API, one account re-streamed to several
-  Jellyfin users) is not permitted -> **not implemented, no reverse engineering.** Only path: written
-  permission from Zattoo.
 
 ## After acceptance (2026-11-11)
 
@@ -235,21 +209,11 @@ Changes in Phase 7:
 ## Owner decisions 2026-11-11 (evening)
 
 - Alerts go to Konstantin via WhatsApp (CallMeBot), not Christoph.
-- No ISP IPTV offer available -> SRF/RTS/RSI live stay unsupported.
 - Media has **no copy and no backup** (not important, can be downloaded again): no NAS-side copy,
   no media in the mr0 backups or elsewhere. The Jellyfin configuration backup (mr0) stays.
-- Zattoo: owner wants a Jellyfin integration modelled on the Kodi add-on rbuehlma/pvr.zattoo, with
-  the owner's own login; to be done in a separate session (brief in the vault:
-  `Projects/mr-jellyfin/zattoo-session-brief.md`).
-
-3sat: its master lists video-only variants (audio as separate renditions), so a variant URL has no
-sound and the full master starts at 640x360. New: `pinResolution` per channel - the epg pod's `pin`
-sidecar serves a reduced master (720p50 + default audio, absolute URLs, refreshed every 5 min) at
-`/pin/3sat-de-sd.m3u8`; the variant path was identical on 4 requests from 2 hosts. ffmpeg test of the
-reduced master: H.264 1280x720 + AAC stereo.
 
 Read-only root filesystem for the Jellyfin container (2026-11-11): the container's writable overlay
-layer on mr2 after 14 h of use (transcodes incl. HDR tone mapping, live TV, scans, backups) contained
+layer on mr2 after 14 h of use (transcodes incl. HDR tone mapping, scans, backups) contained
 only runtime mount points and an empty `/var/tmp`. `/var/tmp` is now mounted from the tmp emptyDir and
 `securityContext.readOnlyRootFilesystem` defaults to `true`. Pre-test: Jellyfin 12.4 started read-only
 from the latest backup in an isolated namespace (startup 3.6 s, configuration identical).
@@ -260,6 +224,32 @@ the plugin builds its key from `e.Users[0]`, which is empty for API-key sessions
 server or client problem: progress from a real browser session was processed normally.
 `scripts/loadtest/loadtest.py` now sends only start/stop (sessions still visible in Jellyfin).
 
+## TV removal and optimisation (2026-11-28, PR #18)
+
+Live TV removed 2026-11-28 (PR #18), owner decision, no replacement: the 11-channel M3U tuner list,
+the programme guide pod (grabber + sanitize + pin sidecars), their chart values/templates, the two
+channel scripts and the related docs are gone. Earlier Git history keeps the old design.
+
+- Chart: no extra Deployment, Service, ConfigMaps or NetworkPolicy any more; the Jellyfin pod has no
+  channel-list volume. After the merge Argo CD (prune) deletes the old objects.
+- Phase 2 (after the merge, through the Jellyfin API): remove the tuner and listings provider still
+  registered in Jellyfin, then apply `scripts/configure-transcoding.py`.
+- Follow-up outside this repository: the alert rule `jf-epg` in ElTabaco/mr-do-observer
+  (`scripts/gen-jellyfin-monitoring.py`) has no target any more (no data = OK, so it does not fire);
+  remove it there.
+
+Optimisations (measured 2026-11-28 in the running pod, details in
+[hardware-compatibility.md](hardware-compatibility.md#encoder-check-2026-11-28)):
+
+- `AllowHevcEncoding` and `AllowAv1Encoding` on: vainfo lists encode entrypoints for H.264, HEVC
+  Main/Main10 and AV1 Profile0; `h264_vaapi`, `hevc_vaapi` (8 + 10 bit) and `av1_vaapi` (8 + 10 bit)
+  encodes ran with 0 errors. Clients that do not declare HEVC/AV1 keep getting H.264.
+- Trickplay: `EnableHwAcceleration` on (VA-API decode + scale). `EnableHwEncoding` stays off: the
+  radeonsi driver has no JPEG encoder (`mjpeg_vaapi`: "No usable encoding entrypoint"), and Jellyfin
+  uses `mjpeg_vaapi` only with the Intel iHD driver.
+- Resources reviewed and kept at 1 CPU / 2Gi request, 6 CPU / 8Gi limit
+  ([hardware-compatibility.md](hardware-compatibility.md#resources-review-2026-11-28)).
+
 ## Open items
 
-- Zattoo integration: separate session (brief in the vault, `Projects/mr-jellyfin/zattoo-session-brief.md`).
+- None.

@@ -40,7 +40,7 @@ Prometheus-format reference; the cluster Prometheus has no `rule_files` and no A
   JellyfinDown, JellyfinNotAvailable, JellyfinRestarting, JellyfinPVCNotBound,
   JellyfinMediaStorageUnreadable (NAS/NFS), JellyfinMediaStorageLow, JellyfinLocalStorageLow,
   JellyfinMemoryHigh, JellyfinCPUThrottled, JellyfinBackupFailed, JellyfinBackupMissing,
-  JellyfinGuideGrabberDown, JellyfinGPUDevicePluginDown.
+  JellyfinGPUDevicePluginDown.
 - **Delivery**: contact point `callmebot` (webhook) -> `callmebot-relay` (monitoring namespace,
   stdlib Python) -> CallMeBot. Rules use rule-level routing; the notification policy tree is not
   touched. Recipient (owner decision 2026-11-11): Konstantin via WhatsApp; test message delivered (HTTP 200).

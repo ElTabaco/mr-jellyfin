@@ -92,7 +92,7 @@ back; corrupt archive rejected by checksum; missing database fails the backup.
 Cluster test with real data (Phase 7, 2026-11-11): the scheduled archive
 `jellyfin-files-20261111-031500.tar.gz` was restored with `files/restore.py` into an isolated
 instance (temporary namespace, backup volume mounted read-only, emptyDir config, same Jellyfin
-image). Users, libraries, plugins, transcoding and live TV settings and item counts were identical to
+image). Users, libraries, plugins, transcoding settings and item counts were identical to
 production; production was not touched. Details in [phase-log.md](phase-log.md).
 
 A Jellyfin instance started from a restored `/config` needs a writable `/transcode` (set in
