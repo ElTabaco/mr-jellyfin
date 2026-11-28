@@ -9,6 +9,8 @@ Encoding options: /System/Configuration/encoding. Trickplay options: TrickplayOp
 Usage (from a LAN host; key never on argv):
     JELLYFIN_API_KEY=... scripts/configure-transcoding.py [--url http://192.168.0.5:8096] [--dry-run]
     or: scripts/configure-transcoding.py < keyfile   (key read from stdin when the env var is unset)
+Rollback of HEVC/AV1 output: add --no-hevc-av1-encoding (sets AllowHevcEncoding and
+AllowAv1Encoding to false; a later run without the flag turns them on again).
 """
 import argparse
 import json
@@ -58,13 +60,41 @@ TRICKPLAY = {
     "EnableHwEncoding": False,
 }
 
+# The GET must return a full EncodingOptions object before anything is written: Jellyfin replaces
+# the whole object on POST, so a partial body would reset every other encoding setting.
+REQUIRED_ENCODING_KEYS = ("HardwareAccelerationType", "HardwareDecodingCodecs",
+                          "EnableHardwareEncoding", "EncodingThreadCount")
+# Compared as sets (order does not matter to Jellyfin); written in the order given in SETTINGS.
+SET_VALUED = {"HardwareDecodingCodecs"}
+
+
+def differs(key, current, wanted):
+    if key in SET_VALUED and isinstance(current, list):
+        return set(current) != set(wanted)
+    return current != wanted
+
+
+def check_encoding(enc):
+    """Return an error message if enc is not a complete EncodingOptions object, else None."""
+    if not isinstance(enc, dict) or not enc:
+        return "GET /System/Configuration/encoding returned no object; nothing written"
+    missing = [k for k in REQUIRED_ENCODING_KEYS if k not in enc]
+    if missing:
+        return f"encoding configuration incomplete (missing {missing}); nothing written"
+    return None
+
 
 def main():
     ap = argparse.ArgumentParser(
         description="Apply the verified AMD VA-API transcoding and trickplay settings.")
     ap.add_argument("--url", default=os.environ.get("JELLYFIN_URL", "http://192.168.0.5:8096"))
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--no-hevc-av1-encoding", action="store_true",
+                    help="rollback: set AllowHevcEncoding and AllowAv1Encoding to false")
     args = ap.parse_args()
+    settings = dict(SETTINGS)
+    if args.no_hevc_av1_encoding:
+        settings["AllowHevcEncoding"] = settings["AllowAv1Encoding"] = False
     key = os.environ.get("JELLYFIN_API_KEY") or sys.stdin.readline().strip()
     if not key:
         sys.exit("JELLYFIN_API_KEY not set and nothing on stdin")
@@ -77,12 +107,15 @@ def main():
             raw = r.read()
             return json.loads(raw) if raw else None
 
-    enc = call("GET", "/System/Configuration/encoding") or {}
-    enc_changes = {k: (enc.get(k), v) for k, v in SETTINGS.items() if enc.get(k) != v}
+    enc = call("GET", "/System/Configuration/encoding")
+    err = check_encoding(enc)
+    if err:
+        sys.exit(err)
+    enc_changes = {k: (enc.get(k), v) for k, v in settings.items() if differs(k, enc.get(k), v)}
     for k, (old, new) in enc_changes.items():
         print(f"encoding.{k}: {old!r} -> {new!r}")
-    srv = call("GET", "/System/Configuration") or {}
-    trick = srv.get("TrickplayOptions")
+    srv = call("GET", "/System/Configuration")
+    trick = srv.get("TrickplayOptions") if isinstance(srv, dict) else None
     if not isinstance(trick, dict) or not trick:
         # Never POST a partial object: Jellyfin would reset the missing trickplay keys to defaults.
         sys.exit("TrickplayOptions missing in /System/Configuration; nothing written")
@@ -97,7 +130,7 @@ def main():
         print(f"dry run, {pending} change(s) not written")
         return
     if enc_changes:
-        enc.update(SETTINGS)
+        enc.update(settings)
         call("POST", "/System/Configuration/encoding", enc)
     if trick_changes:
         trick.update(TRICKPLAY)
@@ -105,7 +138,7 @@ def main():
         call("POST", "/System/Configuration", srv)
     after_enc = call("GET", "/System/Configuration/encoding") or {}
     after_trick = (call("GET", "/System/Configuration") or {}).get("TrickplayOptions") or {}
-    bad = [k for k, v in SETTINGS.items() if after_enc.get(k) != v]
+    bad = [k for k, v in settings.items() if differs(k, after_enc.get(k), v)]
     bad += [f"TrickplayOptions.{k}" for k, v in TRICKPLAY.items() if after_trick.get(k) != v]
     if bad:
         sys.exit(f"not applied: {bad}")

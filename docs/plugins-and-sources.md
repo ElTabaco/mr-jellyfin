@@ -1,8 +1,7 @@
 # Online sources and plugins
 
-Status: Phase 5 (2026-11-11): plugins evaluated, Playback Reporting installed. TV channels are not
-part of this deployment (removed 2026-11-28, [phase-log.md](phase-log.md)); this page covers
-plugins and on-demand / local sources only.
+Status: Phase 5 (2026-11-11): plugins evaluated, Playback Reporting installed. This page covers
+plugins and on-demand / local sources.
 
 ## Phase 5 results
 

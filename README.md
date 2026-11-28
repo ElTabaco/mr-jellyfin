@@ -224,6 +224,10 @@ prints the diff). Reasons and measurements: [docs/hardware-compatibility.md](doc
 | `TrickplayOptions.EnableHwAcceleration` | `true` (VA-API decode + scale) | 2026-11-28 (was `false`) |
 | `TrickplayOptions.EnableHwEncoding` | `false` (no VA-API JPEG encoder on radeonsi) | - |
 
+Rollback of HEVC/AV1 output: `scripts/configure-transcoding.py --no-hevc-av1-encoding` sets both
+`Allow*Encoding` keys to `false` (all clients get H.264); see
+[docs/hardware-compatibility.md](docs/hardware-compatibility.md#jellyfin-settings-applied-by-scriptsconfigure-transcodingpy).
+
 ## Validation
 
 ```console

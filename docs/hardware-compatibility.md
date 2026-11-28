@@ -118,6 +118,13 @@ Re-test 2026-11-11 with real HDR10 content: **works**.
 | Trickplay hardware acceleration (`TrickplayOptions.EnableHwAcceleration`) | **on** (2026-11-28) | thumbnails decoded and scaled with VA-API |
 | Trickplay hardware encoding (`TrickplayOptions.EnableHwEncoding`) | off | no VA-API JPEG encoder on radeonsi ([encoder check](#encoder-check-2026-11-28)) |
 
+Rollback of HEVC/AV1 encoding (for example if a client shows artefacts or fails to play HEVC/AV1
+transcodes): run `scripts/configure-transcoding.py --no-hevc-av1-encoding` (add `--dry-run` first to
+see the diff). It sets `AllowHevcEncoding` and `AllowAv1Encoding` to `false` and leaves every other
+setting as verified; all clients then get H.264. A later run without the flag turns both on again.
+Same switch in the web UI: Dashboard -> Playback -> Transcoding, "Allow encoding in HEVC format" /
+"Allow encoding in AV1 format".
+
 ## Verified in Jellyfin (2026-11-11, after `gpu.enabled: true`)
 
 - Pod: uid 1000, groups 1000 + 992, `privileged: false`, `allowPrivilegeEscalation: false`, all
