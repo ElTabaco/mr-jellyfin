@@ -52,7 +52,7 @@ VAProfileNone                   : VAEntrypointVideoProc
 | HEVC 10-bit (Main10) | yes | yes (`hevc_vaapi -profile:v main10`) | vainfo + ffmpeg |
 | VP9 profile 0 | yes | no | vainfo + ffmpeg |
 | VP9 profile 2 (10-bit) | vainfo only | no | not run |
-| AV1 8/10-bit (Profile0) | yes | yes (`av1_vaapi`) | vainfo + ffmpeg (8-bit) |
+| AV1 8/10-bit (Profile0) | yes | yes (`av1_vaapi`) | vainfo + ffmpeg (8-bit; 10-bit encode 2026-11-28) |
 | MPEG-2 | **no** | no | not in vainfo; ffmpeg fell back to software (6.5 CPU cores) |
 | VC-1, VP8 | **no** | no | not in vainfo |
 | HDR10 -> SDR tone mapping | **yes** (Vulkan/libplacebo) | - | real HDR10 file, see below |
@@ -111,10 +111,12 @@ Re-test 2026-11-11 with real HDR10 content: **works**.
 | Hardware acceleration | VA-API, `/dev/dri/renderD128` | verified above |
 | Hardware decoding | H.264, HEVC, VP9, AV1; 10-bit HEVC + VP9 on | verified above; MPEG-2/VC-1/VP8 decode in software |
 | Hardware encoding | on | verified |
-| Allow HEVC / AV1 encoding | off | H.264 output plays on every client; revisit with client tests |
+| Allow HEVC / AV1 encoding | **on** (2026-11-28) | encode verified in the Jellyfin pod ([encoder check](#encoder-check-2026-11-28)); Jellyfin uses HEVC/AV1 output only for clients that declare the codec, all others get H.264 |
 | Tone mapping | **on** (bt.2390, Vulkan/libplacebo) | verified with real HDR10 content (2026-11-11) |
 | Segment deletion | on, keep 720 s (Phase 7) | `/transcode` emptyDir limit 30Gi; exceeding it evicts the pod |
 | Throttling | on, 180 s ahead (Phase 7) | software-decoded sources no longer run at the 6-core limit until the end of the file; measured: pause at ~330 s ahead, pod CPU ~0.02 cores |
+| Trickplay hardware acceleration (`TrickplayOptions.EnableHwAcceleration`) | **on** (2026-11-28) | thumbnails decoded and scaled with VA-API |
+| Trickplay hardware encoding (`TrickplayOptions.EnableHwEncoding`) | off | no VA-API JPEG encoder on radeonsi ([encoder check](#encoder-check-2026-11-28)) |
 
 ## Verified in Jellyfin (2026-11-11, after `gpu.enabled: true`)
 
@@ -185,3 +187,49 @@ playback progress reports from the synthetic clients returned HTTP 400 (start/st
 unaffected). Cause, found later: the clients authenticate with the server API key (no user), and the
 Playback Reporting plugin 19.0 indexes `e.Users[0]` in its progress handler; the tool no longer sends
 progress reports. Real clients log in as a user and are not affected (verified in the server log).
+
+## Encoder check (2026-11-28)
+
+Run read-only in the running Jellyfin container (`kubectl exec`, jellyfin-ffmpeg, output to
+`-f null`, nothing written). vainfo: Mesa Gallium 26.0.8, radeonsi, phoenix; encode entrypoints
+(`VAEntrypointEncSlice`) for H.264 Constrained Baseline/Main/High, HEVC Main, HEVC Main10 and AV1
+Profile0. JPEG Baseline has only `VAEntrypointVLD` (decode).
+
+| Test (testsrc2 1920x1080, 5 s, `hwupload`) | Result |
+|---|---|
+| `h264_vaapi` | OK, 0 errors |
+| `hevc_vaapi` 8-bit / Main10 (`p010le`) | OK / OK |
+| `av1_vaapi` 8-bit / 10-bit (`p010le`) | OK / OK |
+| `mjpeg_vaapi` (trickplay hardware encoding) | **fails**: `No usable encoding entrypoint found for profile VAProfileJPEGBaseline` |
+| VA-API decode -> `scale_vaapi` 320 px -> `hwdownload` -> software `mjpeg` (trickplay with hardware acceleration) | OK |
+
+AV1 encoding is therefore supported by this GPU (VCN 4.0) and enabled. Jellyfin 12.4 picks
+`mjpeg_vaapi` for trickplay only with the Intel iHD driver (`EncodingHelper.GetMjpegEncoder`), so
+`EnableHwEncoding` would have no effect here and stays off.
+
+## Resources review (2026-11-28)
+
+Jellyfin container, measured from its cgroup (v2) over the pod lifetime (started 2026-11-11 21:35 UTC,
+about 16.9 days) plus the Phase 4/6 measurements above:
+
+| Metric | Value |
+|---|---|
+| CPU used over the lifetime | 13 343 CPU-seconds = **0.009 cores average** |
+| CPU throttling at the 6-core limit | 371 of 3 876 801 periods (0.01 %), 60 s in total (the software-decode tests) |
+| CPU peak, four viewers incl. two hardware transcodes (Phase 6) | 0.62 cores p95, **0.86 cores max** |
+| CPU peak, software-decoded source (VP8 -> `h264_vaapi`, Phase 4) | **6.0 cores = the limit** (encode-ahead; throttling now caps it) |
+| Memory now (`kubectl top` / anon) | 651 MiB / 240 MiB |
+| Memory working set, four viewers (Phase 6) | **661 MiB max** |
+| `memory.peak` | 8 GiB = the limit, almost all page cache (inactive file 7.07 GiB); 39 111 reclaims at the limit, **0 OOM kills** |
+
+Decision: **kept** at 1 CPU / 2Gi request, 6 CPU / 8Gi limit.
+
+- CPU request 1 core covers the measured four-viewer peak (0.86), so a normal evening keeps its CPU
+  share when mr2 is busy.
+- CPU limit 6 stays: a software-decoded transcode uses it fully while it encodes ahead; lowering it
+  would slow those transcodes down.
+- Memory: the working set peak measured so far is 661 MiB, but HDR tone mapping (Vulkan) and
+  software-decoded transcodes were not part of that measurement, and the 7-day Prometheus
+  working-set peak was not queried. A lower request would gain nothing (mr2 has 14 % of its memory
+  requested) and would make the pod an earlier eviction candidate. The 8Gi limit holds page cache of
+  the media reads; anon memory stays far below it.
