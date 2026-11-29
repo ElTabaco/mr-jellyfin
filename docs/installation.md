@@ -5,11 +5,11 @@ owner's approval per phase ([phase-log.md](phase-log.md)). Values below are the 
 
 ## 1. NAS (Phase 2, done 2026-11-10)
 
-Synology DS220+ `riemerkNASS` (192.168.0.233, DHCP), DSM 7.3.2. Library on the USB SSD
-(WD Red SA500 500 GB, ext4), DSM share `usbmedia` = `/volumeUSB1/usbshare`:
+Synology DS220+ `nasName` (<nas-ip>, DHCP), DSM 7.3.2. Library on the USB SSD
+(WD Red SA500 500 GB, ext4), DSM share `usbmedia` = `/volumeUSBX/usbshare`:
 
 ```text
-/volumeUSB1/usbshare/media/
+/volumeUSBX/usbshare/media/
   movies/          series/          documentaries/     home-videos/     music/     games/ (not a library)
   series/<Series Name (year)>/Season 01/<Series Name (year)> S01E01.mp4
 ```
@@ -17,17 +17,17 @@ Synology DS220+ `riemerkNASS` (192.168.0.233, DHCP), DSM 7.3.2. Library on the U
 - NFS service on, NFSv4 on, minor version 1 (4.2 is not offered by DSM 7.3).
 - NFS permissions of share `usbmedia` (DSM: Control Panel > Shared Folder > usbmedia > NFS Permissions),
   set through the DSM WebAPI `SYNO.Core.FileServ.NFS.SharePrivilege` (same as the UI):
-  `192.168.0.202` and `192.168.0.200`, read-only, "Map root to guest", privileged ports only,
+  `<mr2-ip>` and `<mr0-ip>`, read-only, "Map root to guest", privileged ports only,
   async, cross-mount. Resulting export:
-  `/volumeUSB1/usbshare 192.168.0.202(ro,root_squash,secure,...) 192.168.0.200(ro,root_squash,secure,...)`.
-- Files are owned by uid 1026 (riemer) with mode 777/755 dirs: readable by the Jellyfin uid 1000.
-- Recommended: DHCP reservation for 192.168.0.233 on the router. The chart uses the name
-  `riemerkNASS.local` (router DNS), which follows the DHCP lease.
+  `/volumeUSBX/usbshare <mr2-ip>(ro,root_squash,secure,...) <mr0-ip>(ro,root_squash,secure,...)`.
+- Files are owned by uid 1026 (nasUser) with mode 777/755 dirs: readable by the Jellyfin uid 1000.
+- Recommended: DHCP reservation for <nas-ip> on the router. The chart uses the name
+  `nasName.local` (router DNS), which follows the DHCP lease.
 
 Check from mr2 (read-only test mount, removed afterwards):
 
 ```console
-sudo mount -t nfs -o nfsvers=4.1,ro riemerkNASS.local:/volumeUSB1/usbshare/media /mnt/jf-test
+sudo mount -t nfs -o nfsvers=4.1,ro nasName.local:/volumeUSBX/usbshare/media /mnt/jf-test
 ls /mnt/jf-test && sudo umount /mnt/jf-test
 ```
 
@@ -65,7 +65,7 @@ kubectl -n mr-do-jellyfin get pods -w
 scripts/healthcheck.sh
 ```
 
-Then in the browser `http://192.168.0.5:8096`: run the setup wizard, create the admin account
+Then in the browser `http://192.168.x.x:8096`: run the setup wizard, create the admin account
 (strong password, stored in the password manager), create libraries
 `/media/movies` (Movies), `/media/series` (Shows), `/media/documentaries`, `/media/home-videos`.
 

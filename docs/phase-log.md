@@ -16,7 +16,7 @@
 1. Media storage: Synology NAS with a 500 GB USB device; NAS onboarding and tuning by Hermes
    (address and credentials provided on request, credentials via the secret store only).
 2. mr0 backup exclude for media: approved (not needed while media stays on the NAS).
-3. LoadBalancer IP `192.168.0.5`: approved.
+3. LoadBalancer IP `192.168.x.x`: approved.
 4. Access: LAN only (no HTTPS/Ingress).
 5. GPU device plugin (generic-device-plugin, mr2 only): approved.
 6. Backups: like the other apps (mr0 NFS).
@@ -25,7 +25,7 @@
    unlicensed sites (xStream / movie4k.to and similar) are not supported.
 9. Client devices / test content: confirmed, details in Phase 6.
 10. Jellyfin workload on mr2 (k3s node): approved.
-11. Phase 2 (2026-11-10): NAS `riemerkNASS` 192.168.0.233, user riemer, library `/usbmedia/media`;
+11. Phase 2 (2026-11-10): NAS `nasName` <nas-ip>, user nasUser, library `/usbmedia/media`;
     approved: library folders, series reorganisation, NFS hardening, host directories, chart values,
     storage test.
 
@@ -38,16 +38,16 @@
 ## Phase 2 results (2026-11-10)
 
 NAS (Synology DS220+, DSM 7.3.2-86009 Update 5):
-- Onboarded for Hermes (SSH key for riemer; DSM home dir mode 777 -> 755, required for key login).
-- A1: created `media/series`, `media/documentaries`, `media/home-videos` (owner riemer:users).
+- Onboarded for Hermes (SSH key for nasUser; DSM home dir mode 777 -> 755, required for key login).
+- A1: created `media/series`, `media/documentaries`, `media/home-videos` (owner nasUser:users).
 - A2: 79 episode files moved from `movies/anime` to `series/` with Jellyfin names:
   `Hellsing (2001)` 13, `Hellsing Ultimate (2006)` 10, `Drifters (2016)` 12,
   `One Piece (1999)` 44 (absolute numbers 811-854, file names kept). `movies/anime/Drifters/Drifter.mp4`
   (unknown content) left in place. Log + undo script on the NAS:
   `media/.hermes-reorg-20261110-201310.log`, `media/.hermes-reorg-20261110-201310-undo.sh`.
-- A3: NFS rule `*` rw/no_root_squash/insecure replaced by `192.168.0.202` + `192.168.0.200`
+- A3: NFS rule `*` rw/no_root_squash/insecure replaced by `<mr2-ip>` + `<mr0-ip>`
   read-only, root squash, privileged ports (DSM WebAPI). No NFS client was connected before the change.
-- A4: no static IP set in DSM: the name `riemerkNASS.local` comes from the router's DHCP/DNS, and a
+- A4: no static IP set in DSM: the name `nasName.local` comes from the router's DHCP/DNS, and a
   static DSM address could drop that record or collide with the DHCP pool. Router reservation:
   owner action (open item).
 
@@ -55,7 +55,7 @@ Hosts:
 - B: mr2 `/var/lib/mr-jellyfin/{config,cache}` 1000:1000 0750 (850 GB free).
 - C: mr0 `/srv/nfs4/homes/mr/jellyfin/backup` 0775.
 
-Repository (D): `values-production.yaml` media `riemerkNASS.local:/volumeUSB1/usbshare/media`, 458Gi,
+Repository (D): `values-production.yaml` media `nasName.local:/volumeUSBX/usbshare/media`, 458Gi,
 libraries + `music`. `STRICT=1 scripts/validate.sh`: PASSED (31 objects valid against k8s 1.37.2).
 
 Storage test (E), temporary namespace `mr-do-jellyfin-storagetest`, chart-rendered PVs/PVCs, pod on mr2
@@ -71,21 +71,21 @@ as uid 1000 under Pod Security `restricted`:
 - Recovery: pod deleted and recreated -> marker file from the first pod found on the local PV,
   NFS volumes mounted again, preflight OK.
 - Cleanup: test namespace, 4 test PVs and the mr2 test directory removed; no test files left on NAS/mr0.
-- Not tested: NFS access from a host outside the rule (test host mr-v100 unreachable); verified by
+- Not tested: NFS access from a host outside the rule (the test host was unreachable); verified by
   the generated `/etc/exports` only. NAS outage during playback (Phase 6).
 
 ## Phase 3 results (2026-11-10/11)
 
 Deployment (`kubectl apply -f kubernetes/application.yaml` on mr0, then Argo CD):
 - Argo CD `mr-do-jellyfin` Synced/Healthy within 30 s; namespace with Pod Security `restricted`.
-- Pod on mr2 as uid 1000, 0 restarts; 4 PVCs Bound; Service `192.168.0.5:8096` (MetalLB).
+- Pod on mr2 as uid 1000, 0 restarts; 4 PVCs Bound; Service `192.168.x.x:8096` (MetalLB).
 - Preflight: NFS media + 5 libraries ok; seeded `EnableMetrics=true`, `TranscodingTempPath=/transcode`.
 - Jellyfin 12.4.0 started in 4.8 s, ffmpeg 8.1.3 (jellyfin-ffmpeg). No errors in the startup log
   (EF Core migration warnings on the fresh database only).
 - LAN (from the Hermes host): `/health` 200, `/web/` 200, `/System/Info/Public`, `/metrics` ok.
 - Probes work with the NetworkPolicy; a pod in another namespace is refused (NetworkPolicy works).
   The LB IP / ClusterIP is not reachable from the nodes themselves (by design, see troubleshooting).
-- Prometheus `kubernetes-pods` job scrapes `10.42.2.19:8096/metrics`: up.
+- Prometheus `kubernetes-pods` job scrapes `<pod-ip>:8096/metrics`: up.
 
 Setup (owner in the browser): wizard done, admin user `mr`, remote access off, UPnP off, metadata
 country CH, API key `mr-do-jellyfin-automation` (Hermes store `JELLYFIN_API_KEY`, Kubernetes Secret
@@ -148,7 +148,7 @@ Backup with API key: `BACKUP OK` - API archive `jellyfin-backup-20261111000536.z
 
 ## Phase 5 results (2026-11-11)
 
-- Owner: NAS DHCP reservation on the router done (NAS still 192.168.0.233, `riemerkNASS.local`).
+- Owner: NAS DHCP reservation on the router done (NAS still <nas-ip>, `nasName.local`).
 - Owner choice: plugin Playback Reporting.
 - Playback Reporting 19.0.0.0 (ABI 12.0) installed from the official repository; pod restarted
   (`kubectl delete pod`), plugin `Active`.
