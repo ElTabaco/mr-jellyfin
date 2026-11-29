@@ -12,8 +12,12 @@ k3s cluster, deployed by Argo CD from this repository. LAN only.
 | Node | `mr2` (AMD Ryzen 7 7840HS, Radeon 780M iGPU, VCN 4.0) |
 | Media | Synology DS220+ `nasName.local:/volumeUSBX/usbshare/media` (USB SSD, 458 GB) over NFSv4.1, read-only |
 | State | node-local SSD on mr2: `/var/lib/mr-jellyfin/{config,cache}` |
-| Backups | daily 03:15 Europe/Zurich to `mr0.local:/srv/nfs4/homes/mr/jellyfin/backup`, 14 kept |
+| Backups | daily 03:15 Europe/Zurich to `controlNode.local:/srv/nfs4/homes/mr/jellyfin/backup`, 14 kept |
 | Status | In production (Phase 7 acceptance passed 2026-11-11): VA-API, monitoring and alerts; see [docs/phase-log.md](docs/phase-log.md) |
+
+Addresses and host names in this README and `docs/` are placeholders (`192.168.x.x`, `192.168.x.0/24`,
+`nasName.local`, `controlNode.local`, `<mr2-ip>`, ...); the real deployment values live in
+`kubernetes/chart/values-production.yaml`.
 
 ## Repository layout
 
@@ -63,15 +67,15 @@ scripts/
 
 | Port | Protocol | Where | Purpose |
 |---|---|---|---|
-| 8096 | TCP/HTTP | Service `mr-do-jellyfin` (LoadBalancer `192.168.0.5`, pool `first-pool`) -> container `http` | Web UI, API, clients, `/health`, `/metrics` |
+| 8096 | TCP/HTTP | Service `mr-do-jellyfin` (LoadBalancer `192.168.x.x`, pool `first-pool`) -> container `http` | Web UI, API, clients, `/health`, `/metrics` |
 | 80 | TCP/HTTP | Service `mr-do-jellyfin` port `http-80` (`service.extraPorts`) -> container `http` (8096) | same as 8096, URL without port |
 | 9594 | TCP/HTTP | exporter sidecar (only if `exporter.enabled`) | jellyfin_exporter metrics for Prometheus |
 | 8080 | TCP/HTTP | generic-device-plugin pod (kube-system, mr2) | plugin health/metrics (not exposed) |
 
 - `externalTrafficPolicy: Local`: client IP preserved (Jellyfin LAN detection), IP announced from mr2.
-- `loadBalancerSourceRanges: 192.168.0.0/24` and a NetworkPolicy (LAN CIDR, `monitoring` namespace, backup job).
+- `loadBalancerSourceRanges: 192.168.x.0/24` and a NetworkPolicy (LAN CIDR, `monitoring` namespace, backup job).
 - No Ingress, no HTTPS, no port forwarding (decision: LAN only, plain HTTP; [docs/decisions.md](docs/decisions.md)).
-- Not available behind a LoadBalancer: UDP 7359 client auto-discovery and DLNA (need host networking). Clients connect with `http://192.168.0.5` or `http://192.168.0.5:8096`.
+- Not available behind a LoadBalancer: UDP 7359 client auto-discovery and DLNA (need host networking). Clients connect with `http://192.168.x.x` or `http://192.168.x.x:8096`.
 
 ## Storage
 
@@ -79,8 +83,8 @@ scripts/
 |---|---|---|---|---|---|
 | `mr-do-jellyfin-pvc-config` | `/config` | local PV, Retain | mr2 `/var/lib/mr-jellyfin/config` | 20Gi | RWO |
 | `mr-do-jellyfin-pvc-cache` | `/cache` | local PV, Retain | mr2 `/var/lib/mr-jellyfin/cache` | 50Gi | RWO |
-| `mr-do-jellyfin-pvc-media` | `/media` | NFS PV, Retain | `riemerkNASS.local:/volumeUSB1/usbshare/media` | 458Gi | ROX, read-only |
-| `mr-do-jellyfin-pvc-backup` | `/backup` (backup job only) | NFS PV, Retain | `mr0.local:/srv/nfs4/homes/mr/jellyfin/backup` | 50Gi | RWX |
+| `mr-do-jellyfin-pvc-media` | `/media` | NFS PV, Retain | `nasName.local:/volumeUSBX/usbshare/media` | 458Gi | ROX, read-only |
+| `mr-do-jellyfin-pvc-backup` | `/backup` (backup job only) | NFS PV, Retain | `controlNode.local:/srv/nfs4/homes/mr/jellyfin/backup` | 50Gi | RWX |
 | `transcode` | `/transcode` | emptyDir | mr2 node disk | limit 30Gi | wiped on restart |
 | `tmp` | `/tmp`, `/var/tmp` (subPath `var-tmp`) | emptyDir | mr2 node disk | limit 2Gi (shared) | wiped on restart |
 
@@ -124,7 +128,7 @@ every PV has `persistentVolumeReclaimPolicy: Retain`.
 | Container | Variable | Value | Source |
 |---|---|---|---|
 | jellyfin | `TZ` | `Europe/Zurich` | `timeZone` |
-| jellyfin | `JELLYFIN_PublishedServerUrl` | `http://192.168.0.5:8096` | `publishedServerUrl` |
+| jellyfin | `JELLYFIN_PublishedServerUrl` | `http://192.168.x.x:8096` | `publishedServerUrl` |
 | jellyfin | `JELLYFIN_DATA_DIR`, `JELLYFIN_CONFIG_DIR`, `JELLYFIN_CACHE_DIR`, `JELLYFIN_LOG_DIR`, `JELLYFIN_FFMPEG` | `/config`, `/config/config`, `/cache`, `/config/log`, `/usr/lib/jellyfin-ffmpeg/ffmpeg` | image defaults (unchanged) |
 | preflight | `LIBRARIES` | `movies series documentaries home-videos` | `preflight.libraries` |
 | preflight | `SEED_ENABLE_METRICS`, `SEED_TRANSCODE_PATH` | `true`, `true` | `preflight.seed*` |
@@ -149,7 +153,7 @@ Defaults in `kubernetes/chart/values.yaml`; mr home lab overrides in `values-pro
 | `fullnameOverride` | `""` | - | resource name prefix (default: release name `mr-do-jellyfin`) |
 | `image.repository` / `tag` / `digest` / `pullPolicy` | see Images | - | Jellyfin image; `latest` and missing digest fail rendering |
 | `timeZone` | `Europe/Zurich` | - | TZ for Jellyfin and the backup schedule |
-| `publishedServerUrl` | `""` | `http://192.168.0.5:8096` | URL in discovery replies |
+| `publishedServerUrl` | `""` | `http://192.168.x.x:8096` | URL in discovery replies |
 | `nodeSelector` | `{}` | `kubernetes.io/hostname: mr2` | pod placement |
 | `tolerations` | `[]` | - | pod tolerations |
 | `securityContext.runAsUser` / `runAsGroup` / `fsGroup` | `1000` / `1000` / `1000` | - | identity |
@@ -163,20 +167,20 @@ Defaults in `kubernetes/chart/values.yaml`; mr home lab overrides in `values-pro
 | `exporter.extraCollectors` | `[]` | `[transcoding, tasks, storage]` | `--collector.<name>` flags in addition to media, playing, system, users |
 | `service.type` / `port` | `LoadBalancer` / `8096` | - | Service |
 | `service.extraPorts` | `[]` | `[80]` | additional Service ports -> container port 8096 (named `http-<port>`) |
-| `service.loadBalancerIP` | `""` | `192.168.0.5` | MetalLB IP (annotation `metallb.io/loadBalancerIPs`) |
+| `service.loadBalancerIP` | `""` | `192.168.x.x` | MetalLB IP (annotation `metallb.io/loadBalancerIPs`) |
 | `service.addressPool` | `""` | `first-pool` | MetalLB pool (annotation `metallb.io/address-pool`) |
 | `service.externalTrafficPolicy` | `Local` | - | keep client IP |
-| `service.loadBalancerSourceRanges` | `[]` | `[192.168.0.0/24]` | allowed client CIDRs |
+| `service.loadBalancerSourceRanges` | `[]` | `[192.168.x.0/24]` | allowed client CIDRs |
 | `service.annotations` | `{}` | - | extra Service annotations |
 | `networkPolicy.enabled` | `true` | - | ingress policy |
-| `networkPolicy.lanCidrs` | `[]` | `[192.168.0.0/24]` | clients allowed on 8096 |
+| `networkPolicy.lanCidrs` | `[]` | `[192.168.x.0/24]` | clients allowed on 8096 |
 | `networkPolicy.monitoringNamespace` | `monitoring` | - | Prometheus namespace |
 | `persistence.config.localPath` / `node` / `size` | `/var/lib/mr-jellyfin/config` / `""` / `20Gi` | node `mr2` | config + database volume |
 | `persistence.cache.localPath` / `node` / `size` | `/var/lib/mr-jellyfin/cache` / `""` / `50Gi` | node `mr2` | cache volume |
-| `persistence.media.server` / `path` | `""` / `""` | `riemerkNASS.local` / `/volumeUSB1/usbshare/media` | NAS NFS host name and export (required) |
+| `persistence.media.server` / `path` | `""` / `""` | `nasName.local` / `/volumeUSBX/usbshare/media` | NAS NFS host name and export (required) |
 | `persistence.media.size` / `readOnly` | `500Gi` / `true` | `458Gi` / - | media PV |
 | `persistence.media.mountOptions` | `nfsvers=4.1, hard, timeo=600, retrans=3, noatime` | - | NFS mount options |
-| `persistence.backup.server` / `path` | `""` / `""` | `mr0.local` / `/srv/nfs4/homes/mr/jellyfin/backup` | backup NFS target |
+| `persistence.backup.server` / `path` | `""` / `""` | `controlNode.local` / `/srv/nfs4/homes/mr/jellyfin/backup` | backup NFS target |
 | `persistence.backup.size` / `mountOptions` | `50Gi` / `nfsvers=4.1, hard, timeo=600, retrans=3` | - | backup PV |
 | `persistence.transcode.sizeLimit` | `30Gi` | - | `/transcode` emptyDir |
 | `persistence.tmp.sizeLimit` | `2Gi` | - | `/tmp` emptyDir |

@@ -28,7 +28,7 @@ Every archive gets a `.sha256` sidecar. Archives are written as `.part` and rena
 Retention: newest 14 of each kind (`backup.keep`), API archives inside `/config/data/backups`: 3.
 Any failed step fails the Job -> alert `JellyfinBackupFailed`; no success for 26 h -> `JellyfinBackupMissing`.
 
-Target: `mr0.local:/srv/nfs4/homes/mr/jellyfin/backup` (like the other mr-do-* apps). mr0's
+Target: `controlNode.local:/srv/nfs4/homes/mr/jellyfin/backup` (like the other mr-do-* apps). mr0's
 monthly `backup.timer` archives `/srv/nfs4` to `/home/mr/backup` (6 kept), so the Jellyfin backups
 are also in those monthly archives. Both copies are on mr0's disk: off-host copy is an open item.
 

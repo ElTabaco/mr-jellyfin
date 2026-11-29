@@ -7,7 +7,7 @@ Status: **Phase 4 measured (2026-11-11).** Hardware transcoding is configured on
 
 | Item | Value | Source |
 |---|---|---|
-| Node | mr2 (192.168.0.202), Ubuntu 24.04.5, kernel 7.0.0-42-generic | `kubectl get nodes -o wide` |
+| Node | mr2 (<mr2-ip>), Ubuntu 24.04.5, kernel 7.0.0-42-generic | `kubectl get nodes -o wide` |
 | CPU | AMD Ryzen 7 7840HS, 8 cores / 16 threads | `lscpu` |
 | GPU | AMD Phoenix1 `[1002:15bf]` rev c2 (Radeon 780M, RDNA3) at `c5:00.0` | `lspci -nn` |
 | Driver | `amdgpu` loaded | `lsmod` |

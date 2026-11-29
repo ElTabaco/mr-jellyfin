@@ -16,7 +16,7 @@ kubectl -n mr-do-jellyfin logs deploy/mr-do-jellyfin -c jellyfin --tail=200
 | `Init:Error`, log `PREFLIGHT FAIL: /media is not an NFS mount` | media PV not mounted | check PV/PVC Bound, NAS reachable: `showmount -e <nas>` from mr2 |
 | `PREFLIGHT FAIL: library folder ... does not exist` | USB volume not mounted on the NAS, or folder renamed | check the NAS; create the folder; never start without it |
 | `PREFLIGHT FAIL: /config is not writable` | wrong owner of `/var/lib/mr-jellyfin/*` | on mr2: `sudo chown -R 1000:1000 /var/lib/mr-jellyfin` |
-| `ContainerCreating` for minutes, event `MountVolume.SetUp failed ... nfs` | NFS server unreachable / export permission | check NAS NFS rules for 192.168.0.200/.202; `hard` mounts wait, they do not fail |
+| `ContainerCreating` for minutes, event `MountVolume.SetUp failed ... nfs` | NFS server unreachable / export permission | check NAS NFS rules for <mr0-ip>/<mr2-ip>; `hard` mounts wait, they do not fail |
 | `Pending`, event `didn't find available persistent volumes` / `node affinity` | local PV on mr2, pod forced elsewhere or mr2 down | the pod can only run on mr2 (local state); bring mr2 back |
 | `Pending`, `Insufficient devic.es/dri-render` | device plugin not running, or another pod holds the GPU | `kubectl -n kube-system get pods -l app.kubernetes.io/name=generic-device-plugin -o wide` |
 | `CrashLoopBackOff` after an upgrade | failed DB migration | logs; restore the pre-upgrade backup ([backup-recovery.md](backup-recovery.md)) |
@@ -25,26 +25,26 @@ kubectl -n mr-do-jellyfin logs deploy/mr-do-jellyfin -c jellyfin --tail=200
 
 ## Not reachable from the LAN
 
-- `kubectl -n mr-do-jellyfin get svc mr-do-jellyfin` -> `EXTERNAL-IP 192.168.0.5`?
+- `kubectl -n mr-do-jellyfin get svc mr-do-jellyfin` -> `EXTERNAL-IP 192.168.x.x`?
   `<pending>`: IP used elsewhere or pool exhausted (`kubectl -n metallb-system logs deploy/controller`).
 - With `externalTrafficPolicy: Local` only the node running the pod (mr2) announces the IP:
-  `kubectl -n metallb-system logs ds/speaker | grep 192.168.0.5`.
-- Client outside `192.168.0.0/24` (VPN, other VLAN): blocked by `loadBalancerSourceRanges` and the
+  `kubectl -n metallb-system logs ds/speaker | grep 192.168.x.x`.
+- Client outside `192.168.x.0/24` (VPN, other VLAN): blocked by `loadBalancerSourceRanges` and the
   NetworkPolicy by design.
-- `curl -v http://192.168.0.5:8096/health` from a LAN host.
-- From the k3s nodes themselves (mr0, mr2) `192.168.0.5` and the ClusterIP are **not** reachable, by
+- `curl -v http://192.168.x.x:8096/health` from a LAN host.
+- From the k3s nodes themselves (mr0, mr2) `192.168.x.x` and the ClusterIP are **not** reachable, by
   design: mr0 has no local endpoint (`externalTrafficPolicy: Local`), and node-originated traffic
   reaches the pod from the CNI bridge address (10.42.x.1), which the NetworkPolicy does not allow.
   On a node use `WITH_KUBECTL=1 SKIP_HTTP=1 scripts/healthcheck.sh` (checks `/health` inside the pod).
 - One device fails, others work: capture on mr2 while the device retries
-  (`tcpdump -i enp1s0 -e -nn "host <device IP> or arp"`). No `who-has 192.168.0.5` from the device =
+  (`tcpdump -i enp1s0 -e -nn "host <device IP> or arp"`). No `who-has 192.168.x.x` from the device =
   the request never leaves the device, so the server is not involved.
 
 ### Android Chrome: "This site can't be reached", ERR_TOO_MANY_RETRIES (2026-11-11)
 
 Pixel 8 on the home Wi-Fi: Chrome could not open any LAN address (Jellyfin, Grafana, the router),
 while the internet and the official Jellyfin app on the same phone worked. The capture showed the
-phone on the LAN (DHCP, ARP for the router) but no packet from Chrome to `192.168.0.5`.
+phone on the LAN (DHCP, ARP for the router) but no packet from Chrome to `192.168.x.x`.
 Fixed by **Settings > Apps > Chrome > Storage > Clear cache**. If it comes back, also check
 Settings > Apps > Chrome > Permissions ("Nearby devices" / "Local network") and Chrome > Site
 settings. The Jellyfin Android app is the better client on phones anyway (downloads, more direct play).

@@ -5,10 +5,10 @@ State: Phase 1 design. Facts marked (P0) were measured in Phase 0 discovery on 2
 ## Components
 
 ```text
- LAN clients (web, Android TV, mobile, TV apps)          192.168.0.0/24
+ LAN clients (web, Android TV, mobile, TV apps)          192.168.x.0/24
         |  HTTP :8096
         v
- MetalLB L2  192.168.0.5 (pool first-pool, announced from mr2, externalTrafficPolicy Local)
+ MetalLB L2  192.168.x.x (pool first-pool, announced from mr2, externalTrafficPolicy Local)
         |
         v
  k3s node mr2 ─ namespace mr-do-jellyfin (Pod Security: restricted)
@@ -22,8 +22,8 @@ State: Phase 1 design. Facts marked (P0) were measured in Phase 0 discovery on 2
         |                                   |
         | NFSv4.1 read-only                 | NFSv4.1 rw
         v                                   v
- riemerkNASS.local (Synology DS220+)    mr0.local:/srv/nfs4/homes/mr/jellyfin/backup
- /volumeUSB1/usbshare/media (USB SSD)
+ nasName.local (Synology DS220+)            controlNode.local:/srv/nfs4/homes/mr/jellyfin/backup
+ /volumeUSBX/usbshare/media (USB SSD)
 
  kube-system: DaemonSet generic-device-plugin (mr2 only) -> announces devic.es/dri-render
  monitoring:  Prometheus (annotation scrape) + Grafana (dashboards, CallMeBot alerts: Phase 6)
@@ -35,10 +35,10 @@ State: Phase 1 design. Facts marked (P0) were measured in Phase 0 discovery on 2
 | Item | Value |
 |---|---|
 | k3s | v1.37.2+k3s1, containerd 2.3.7, flannel, k3s network policy controller |
-| mr0 | 192.168.0.200, control plane, NFS server, i5-4590T 4C, 15 GiB, 1 GbE |
-| mr2 | 192.168.0.202, worker, Ryzen 7 7840HS 8C/16T, 30 GiB, 1 TB NVMe (850 GB free), 1 GbE |
+| mr0 | <mr0-ip>, control plane, NFS server, i5-4590T 4C, 15 GiB, 1 GbE |
+| mr2 | <mr2-ip>, worker, Ryzen 7 7840HS 8C/16T, 30 GiB, 1 TB NVMe (850 GB free), 1 GbE |
 | GPU | mr2 only: AMD Phoenix1 [1002:15bf] Radeon 780M, amdgpu, VCN 4.0, `/dev/dri/renderD128` root:render (GID 992), cgroup v2 |
-| MetalLB | v0.16.0, pool `first-pool` 192.168.0.2-29 (L2); used .2 .4 .7 .11 .12 .20 .22 .23 |
+| MetalLB | v0.16.0, pool `first-pool` 192.168.x.x-y (L2); several addresses already used by other apps |
 | Traefik | 3.7.15 (k3s bundled); not used by this project |
 | Argo CD | v3.4.4, project `default`, apps with automated prune + selfHeal |
 | Storage classes | `local-path` only (Delete, unused); existing apps use static NFS PVs (Retain) |
@@ -66,7 +66,7 @@ The Argo CD Application has no `resources-finalizer`, so deleting the Applicatio
 
 ## Network and security
 
-- Entry point: MetalLB LoadBalancer `192.168.0.5:8096`, `loadBalancerSourceRanges: 192.168.0.0/24`.
+- Entry point: MetalLB LoadBalancer `192.168.x.x:8096`, `loadBalancerSourceRanges: 192.168.x.0/24`.
 - `externalTrafficPolicy: Local`: the client IP reaches Jellyfin, so Jellyfin classifies LAN clients
   correctly (no remote bitrate limits), and NetworkPolicy ipBlocks match the real client.
 - No Ingress / HTTPS: LAN-only decision, see [decisions.md](decisions.md). No public exposure, no

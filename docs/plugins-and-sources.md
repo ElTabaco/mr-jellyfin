@@ -16,7 +16,6 @@ Studio Images (12.4.0.0).
 | Playback Reporting | 19.0.0.0 / 12.0.0.0 | **installed** (owner choice): playback statistics, used in Phase 6 |
 | Fanart, Open Subtitles, AniList | 15 / 25 / 15, ABI 12.x | offered, not chosen (Open Subtitles needs an opensubtitles.com account) |
 | TheTVDB, TVmaze, AniDB, Kitsu | ABI 12.x | not needed: TMDb matches the library |
-| TVHeadend, NextPVR | ABI 12.x | not used: TV backends, no TV in this deployment |
 | DLNA | 14.0.0.0 / 12.1.0.0 | not usable: SSDP discovery needs multicast on the LAN, the pod is on the cluster network |
 | LDAP, Webhook, Session Cleaner, Transcode Killer, Reports, Trakt, Simkl, books/music extras | ABI 12.x | not needed now |
 
