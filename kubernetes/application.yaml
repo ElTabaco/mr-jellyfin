@@ -1,3 +1,6 @@
+# Do not kubectl apply this file directly; use kubernetes/apply.sh (injects helm.valuesObject from
+# VALUES_FILE). The environment values (IPs, CIDRs, node names, NAS) are not in Git: applied as-is,
+# the chart fails its required values and Argo CD reports a ComparisonError (nothing is pruned).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -11,9 +14,9 @@ spec:
     path: kubernetes/chart
     helm:
       releaseName: mr-do-jellyfin
+      # @@VALUES_OBJECT@@ kubernetes/apply.sh replaces this line with valuesObject: <VALUES_FILE>
       valueFiles:
         - values.yaml
-        - values-production.yaml
   destination:
     server: https://kubernetes.default.svc
     namespace: mr-do-jellyfin

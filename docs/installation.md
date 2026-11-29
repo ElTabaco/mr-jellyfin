@@ -1,7 +1,8 @@
 # Installation
 
 Run cluster commands on mr0 (the only host with a working kubeconfig). Host changes need the
-owner's approval per phase ([phase-log.md](phase-log.md)). Values below are the production values.
+owner's approval per phase ([phase-log.md](phase-log.md)). Addresses and host names below are
+placeholders; the real values live only in the external values file on mr0 (step 4).
 
 ## 1. NAS (Phase 2, done 2026-11-10)
 
@@ -48,22 +49,50 @@ sudo install -d -m 0775 /srv/nfs4/homes/mr/jellyfin /srv/nfs4/homes/mr/jellyfin/
 
 The mr0 export squashes all clients to UID 0 (`all_squash,anonuid=0`), so the backup job can write.
 
-## 4. Validate
+## 4. External values file on mr0
+
+The environment values are not in Git ([README: Where real values live](../README.md#where-real-values-live)).
+Create the file once on mr0, as user `mr`, from the template in the README (replace every placeholder):
 
 ```console
-STRICT=1 scripts/validate.sh
+install -d -m 0750 /srv/nfs4/homes/mr/jellyfin/deploy
+install -m 0640 /dev/null /srv/nfs4/homes/mr/jellyfin/deploy/values-production.yaml
+${EDITOR:-vi} /srv/nfs4/homes/mr/jellyfin/deploy/values-production.yaml
 ```
 
-Must pass: no `PENDING` values left.
+- Plain YAML maps, comments allowed; no `---`, no tabs. Keys marked **external** in the README's
+  Helm values table; `kubernetes/apply.sh` names any missing or empty key.
+- The directory is inside `/srv/nfs4/homes/mr/jellyfin`, so mr0's monthly `backup.timer` archives it
+  ([backup-recovery.md](backup-recovery.md#external-values-file)). The backup CronJob only touches
+  `jellyfin/backup/`.
 
-## 5. Deploy (Phase 3)
+## 5. Validate
+
+From a host with `helm`, `kubeconform` and PyYAML and a copy of the values file:
+
+```console
+PROD_VALUES=/path/to/values-production.yaml STRICT=1 scripts/validate.sh
+```
+
+Must pass: production values render (no `PENDING` values left), and `apply.sh --print` with them
+passes the schema and valuesObject checks.
+
+## 6. Deploy (Phase 3)
+
+On mr0:
 
 ```console
 git clone https://github.com/ElTabaco/mr-jellyfin.git && cd mr-jellyfin
-kubernetes/apply.sh
+kubernetes/apply.sh --print   # check the generated Application (valuesObject = the values file)
+kubernetes/apply.sh --diff    # changes against the live Application (first install: all new)
+kubernetes/apply.sh           # server-side dry run, then apply
 kubectl -n mr-do-jellyfin get pods -w
-scripts/healthcheck.sh
+JELLYFIN_URL=http://192.168.x.x:8096 scripts/healthcheck.sh   # from a LAN host (not mr0/mr2)
 ```
+
+`VALUES_FILE=<path>` selects another values file. Never `kubectl apply -f kubernetes/application.yaml`
+directly (no values -> ComparisonError until `apply.sh` runs again). Change a value later: edit the
+file on mr0, then `kubernetes/apply.sh --diff` and `kubernetes/apply.sh`.
 
 Then in the browser `http://192.168.x.x:8096`: run the setup wizard, create the admin account
 (strong password, stored in the password manager), create libraries
@@ -71,24 +100,25 @@ Then in the browser `http://192.168.x.x:8096`: run the setup wizard, create the 
 
 After setup: create the API key Secret ([operations.md](operations.md#api-key-secret)).
 
-## 6. GPU (Phase 4)
+## 7. GPU (Phase 4)
 
 ```console
 kubernetes/apply.sh --gpu
 kubectl get node mr2 -o jsonpath='{.status.allocatable}'   # devic.es/dri-render: "1"
 ```
 
-Set `gpu.enabled: true` in `values-production.yaml` (PR), then verify inside the pod:
+`gpu.enabled: true` is the default in `values.yaml` (set in Phase 4). Verify inside the pod:
 
 ```console
 kubectl -n mr-do-jellyfin exec deploy/mr-do-jellyfin -- /usr/lib/jellyfin-ffmpeg/vainfo --display drm --device /dev/dri/renderD128
 ```
 
 Then apply the verified Jellyfin transcoding settings (VA-API, hardware decode H.264/HEVC/VP9/AV1,
-hardware encoding, no tone mapping) from a LAN host, key from stdin:
+hardware encoding, no tone mapping) from a LAN host, key from stdin (`JELLYFIN_URL` is required,
+there is no default address):
 
 ```console
-python3 /opt/data/bin/hermes_secrets.py get JELLYFIN_API_KEY | scripts/configure-transcoding.py
+python3 /opt/data/bin/hermes_secrets.py get JELLYFIN_API_KEY | JELLYFIN_URL=http://192.168.x.x:8096 scripts/configure-transcoding.py
 ```
 
 Results and the codec matrix: [hardware-compatibility.md](hardware-compatibility.md).
@@ -96,7 +126,7 @@ Results and the codec matrix: [hardware-compatibility.md](hardware-compatibility
 Configure Dashboard > Playback > Transcoding with the verified codecs only
 ([hardware-compatibility.md](hardware-compatibility.md)).
 
-## 7. Plugins (Phase 5)
+## 8. Plugins (Phase 5)
 
 Plugins come only from the official repository (`https://repo.jellyfin.org/files/plugin/manifest.json`,
 checked for a 12.x `targetAbi`); install in Dashboard > Plugins > Catalog or through the API, then

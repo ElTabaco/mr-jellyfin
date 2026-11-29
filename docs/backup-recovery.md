@@ -10,9 +10,10 @@
 | Library definitions, collections, playlists | `/config/root/`, `/config/data/collections`, `/config/data/playlists` | daily files backup |
 | Metadata images / cache | `/config/metadata`, `/cache` | not backed up (rebuilt by a library scan) |
 | Media | Synology NAS | not part of this project (NAS-side backup) |
-| Deployment values | Git (this repository) | GitHub |
+| Chart + default values | Git (this repository) | GitHub |
+| Environment values (IPs, CIDRs, nodes, NAS, backup target) | mr0 `/srv/nfs4/homes/mr/jellyfin/deploy/values-production.yaml` | mr0 monthly `backup.timer` ([below](#external-values-file)); copy in the Argo CD Application |
 | Secret `mr-do-jellyfin-api-key` | Kubernetes only | not backed up: recreate ([operations.md](operations.md#api-key-secret)) |
-| Argo CD Application | Git (`kubernetes/application.yaml`) | `kubernetes/apply.sh` |
+| Argo CD Application | template `kubernetes/application.yaml` (Git) + values file | recreated by `kubernetes/apply.sh` |
 
 ## Methods (CronJob `mr-do-jellyfin-backup`, daily 03:15 Europe/Zurich)
 
@@ -29,8 +30,38 @@ Retention: newest 14 of each kind (`backup.keep`), API archives inside `/config/
 Any failed step fails the Job -> alert `JellyfinBackupFailed`; no success for 26 h -> `JellyfinBackupMissing`.
 
 Target: `controlNode.local:/srv/nfs4/homes/mr/jellyfin/backup` (like the other mr-do-* apps). mr0's
-monthly `backup.timer` archives `/srv/nfs4` to `/home/mr/backup` (6 kept), so the Jellyfin backups
-are also in those monthly archives. Both copies are on mr0's disk: off-host copy is an open item.
+monthly `backup.timer` writes one archive per application directory below `/srv/nfs4/homes/mr`, for
+this app `/home/mr/backup/jellyfin/jellyfin-YYYY-MM-DD.tar.gz` (6 kept), so the Jellyfin backups are
+also in those monthly archives. Both copies are on mr0's disk: off-host copy is an open item.
+
+## External values file
+
+`/srv/nfs4/homes/mr/jellyfin/deploy/values-production.yaml` (README: Where real values live) is in
+the same monthly per-app archive (`jellyfin/deploy/` inside `jellyfin-YYYY-MM-DD.tar.gz`). The
+backup CronJob's retention only deletes inside `jellyfin/backup/` and never touches `deploy/`.
+
+- **Monthly gap**: a change made after the last monthly run is not in any archive yet. The Argo CD
+  Application holds a second, always-current copy in `spec.source.helm.valuesObject`.
+- Restore from the Application (values file lost, cluster fine), on mr0:
+
+  ```console
+  install -d -m 0750 /srv/nfs4/homes/mr/jellyfin/deploy
+  kubectl -n argocd get application mr-do-jellyfin -o yaml |
+    awk '/^      valuesObject:$/ {f = 1; next} f && /[^ ]/ {match($0, /^ */); if (RLENGTH <= 6) exit} f' |
+    sed 's/^        //' > /srv/nfs4/homes/mr/jellyfin/deploy/values-production.yaml
+  kubernetes/apply.sh --diff   # must report no differences
+  ```
+
+  The comments of the original file are lost (kubectl prints the keys sorted).
+- Restore from the monthly archive (Application lost too):
+
+  ```console
+  tar -tzf /home/mr/backup/jellyfin/jellyfin-YYYY-MM-DD.tar.gz | grep deploy/
+  sudo tar -xzf /home/mr/backup/jellyfin/jellyfin-YYYY-MM-DD.tar.gz -C /srv/nfs4/homes/mr jellyfin/deploy
+  kubernetes/apply.sh --diff && kubernetes/apply.sh
+  ```
+
+  Check that nothing changed after the archive date (IP, NAS) before applying.
 
 ## Backup before an upgrade
 
@@ -81,6 +112,7 @@ The image tag can be reverted in Git, but **the database stays migrated**. Order
 
 1. Reinstall the node, join k3s as `mr2`, recreate `/var/lib/mr-jellyfin/{config,cache}` (1000:1000).
 2. The Argo CD app recreates everything except the Secret; the pod starts with an empty config.
+   (If the Application itself is gone: `kubernetes/apply.sh` on mr0 with the external values file.)
    Suspend auto-sync, scale to 0, restore the newest files archive, scale to 1, re-enable.
 3. Recreate the API key Secret. Restore GPU: device plugin app.
 

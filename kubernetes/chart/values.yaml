@@ -1,5 +1,8 @@
-# Default values for mr-do-jellyfin.
-# Environment-specific values (node, IPs, NAS, paths) live in values-production.yaml.
+# Default values for mr-do-jellyfin (mr home lab defaults that are not environment-sensitive).
+# Environment values (IPs, CIDRs, node names, NAS host + exports, published URL) are NOT in Git:
+# they live in an external values file on mr0 (default
+# /srv/nfs4/homes/mr/jellyfin/deploy/values-production.yaml) and reach Argo CD only as
+# spec.source.helm.valuesObject, injected by kubernetes/apply.sh. See README.md ("Where real values live").
 # Every value is documented in README.md ("Helm values").
 
 # -- Override the release-based resource name prefix. Default: <release name>.
@@ -18,9 +21,10 @@ image:
 timeZone: Europe/Zurich
 
 # -- URL Jellyfin announces to clients in auto-discovery replies (JELLYFIN_PublishedServerUrl). Empty = not set.
+#    External values file.
 publishedServerUrl: ""
 
-# -- Node selector. The config/cache local PVs pin the pod to their node anyway.
+# -- Node selector. The config/cache local PVs pin the pod to their node anyway. External values file.
 nodeSelector: {}
 
 # -- Tolerations for the Jellyfin pod and the backup job.
@@ -39,7 +43,8 @@ securityContext:
 
 gpu:
   # -- Request the GPU render node from the generic device plugin (kubernetes/platform/gpu-device-plugin).
-  enabled: false
+  #    Phase 4 (2026-11-11): device plugin verified, vainfo + ffmpeg tests passed (docs/hardware-compatibility.md).
+  enabled: true
   # -- Extended resource name announced by the device plugin.
   resourceName: devic.es/dri-render
   # -- GID of the "render" group on the GPU node (owner group of /dev/dri/renderD128). mr2: 992.
@@ -52,15 +57,16 @@ service:
   type: LoadBalancer
   port: 8096
   # -- Additional Service ports forwarded to the same container port (e.g. [80] for URLs without
-  #    ":8096"). The container port and the NetworkPolicy stay 8096.
-  extraPorts: []
-  # -- Fixed MetalLB IP (annotation metallb.io/loadBalancerIPs). Empty = auto-assign.
+  #    ":8096"). The container port and the NetworkPolicy stay 8096. Approved 2026-11-11.
+  extraPorts:
+    - 80
+  # -- Fixed MetalLB IP (annotation metallb.io/loadBalancerIPs). Empty = auto-assign. External values file.
   loadBalancerIP: ""
   # -- MetalLB pool (annotation metallb.io/address-pool). Empty = any pool.
-  addressPool: ""
+  addressPool: first-pool
   # -- Local keeps the client IP (Jellyfin LAN detection) and announces the IP from the pod's node.
   externalTrafficPolicy: Local
-  # -- CIDRs allowed to reach the LoadBalancer (kube-proxy enforced).
+  # -- CIDRs allowed to reach the LoadBalancer (kube-proxy enforced). External values file.
   loadBalancerSourceRanges: []
   annotations: {}
 
@@ -68,7 +74,7 @@ networkPolicy:
   # -- Restrict ingress to the LAN, the monitoring namespace and the backup job. Egress stays open
   #    (metadata providers, NAS).
   enabled: true
-  # -- Client CIDRs allowed to reach port 8096.
+  # -- Client CIDRs allowed to reach port 8096. External values file.
   lanCidrs: []
   # -- Namespace of Prometheus (scrapes /metrics and the exporter).
   monitoringNamespace: monitoring
@@ -79,21 +85,23 @@ persistence:
   config:
     # -- Node-local directory (must exist, owned by securityContext.runAsUser).
     localPath: /var/lib/mr-jellyfin/config
-    # -- Node that holds localPath.
+    # -- Node that holds localPath. External values file.
     node: ""
     size: 20Gi
   # Jellyfin cache dir (/cache): image cache, trickplay temp, XDG cache.
   cache:
     localPath: /var/lib/mr-jellyfin/cache
+    # -- Node that holds localPath. External values file.
     node: ""
     size: 50Gi
   # Media library on the NAS (NFSv4), mounted read-only at /media.
   media:
-    # -- NFS server host name (not an IP literal; see scripts/check-no-secrets.sh).
+    # -- NFS server host name (not an IP literal; see scripts/check-no-secrets.sh). External values file.
     server: ""
-    # -- Exported path that contains movies/, series/, documentaries/, home-videos/.
+    # -- Exported path that contains the library folders (preflight.libraries). External values file.
     path: ""
-    size: 500Gi
+    # -- PV capacity (informational for NFS). 458Gi = the 500 GB USB SSD behind the NAS share.
+    size: 458Gi
     readOnly: true
     mountOptions:
       - nfsvers=4.1
@@ -103,7 +111,9 @@ persistence:
       - noatime
   # Backup target (NFS, read-write), mounted only by the backup CronJob at /backup.
   backup:
+    # -- NFS server host name. External values file.
     server: ""
+    # -- Exported backup directory. External values file.
     path: ""
     size: 50Gi
     mountOptions:
@@ -128,6 +138,7 @@ preflight:
     - series
     - documentaries
     - home-videos
+    - music
   # -- First boot only: write config/system.xml with EnableMetrics=true if the file is absent.
   seedEnableMetrics: true
   # -- First boot only: write config/encoding.xml with TranscodingTempPath=/transcode if absent.
@@ -138,17 +149,19 @@ metrics:
   scrape: true
 
 # rebelcore/jellyfin_exporter sidecar (sessions, libraries, playback). Needs an API key Secret,
-# created out of band (docs/operations.md). Enable in Phase 6.
+# created out of band (docs/operations.md). Enabled in Phase 6 (2026-11-11); the annotation-based
+# scrape then targets the exporter port (one port per pod in that job).
 exporter:
-  enabled: false
+  enabled: true
   image:
     repository: docker.io/rebelcore/jellyfin-exporter
     tag: v1.6.0
     digest: "sha256:d1985ef9ad50b8924e74ee1dd12accd64936a65150375a8e190c2293b6e2678c"
   port: 9594
   # -- Collectors to enable in addition to the defaults (media, playing, system, users).
-  # Available (v1.6.0): transcoding, activity, tasks, storage.
-  extraCollectors: []
+  # Available (v1.6.0): transcoding, activity, tasks, storage. transcoding: per-session codec/hw/reason;
+  # tasks: scheduled task status (library scan, trickplay); storage: free/used bytes of library and data paths.
+  extraCollectors: [transcoding, tasks, storage]
   # -- Secret (in the release namespace) holding the Jellyfin API key.
   apiKeySecret: mr-do-jellyfin-api-key
   apiKeySecretKey: api-key
