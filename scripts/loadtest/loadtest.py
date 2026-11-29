@@ -13,9 +13,10 @@ Only start/stop are reported to Jellyfin (so the viewers appear as playing sessi
 reports are not sent: an API-key session has no user, and the Playback Reporting plugin (19.0)
 indexes e.Users[0] in its synchronous progress handler -> ArgumentOutOfRangeException -> HTTP 400.
 Real clients log in as a user and are not affected.
-Usage: loadtest.py <duration_s> <json-out>
+Usage: JELLYFIN_URL=http://<LB IP>:8096 loadtest.py <duration_s> <json-out>
 """
 import json
+import os
 import sys
 import threading
 import time
@@ -25,7 +26,9 @@ import urllib.request
 sys.path.insert(0, "/opt/data/bin")
 from hermes_secrets import get  # noqa: E402
 
-BASE = "http://192.168.0.5:8096"
+BASE = os.environ.get("JELLYFIN_URL", "").rstrip("/")
+if not BASE:
+    sys.exit("JELLYFIN_URL is not set: export JELLYFIN_URL=http://<LB IP>:8096")
 KEY = get("JELLYFIN_API_KEY")
 DUR = int(sys.argv[1]) if len(sys.argv) > 1 else 300
 OUT = sys.argv[2] if len(sys.argv) > 2 else "loadtest-result.json"

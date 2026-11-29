@@ -1,5 +1,7 @@
 # Test values for scripts/validate.sh and CI only. Uses documentation-only names
-# (RFC 2606 .invalid, RFC 5737 TEST-NET); never deployed.
+# (RFC 2606 .invalid, RFC 5737 TEST-NET); never deployed. Also the stand-in VALUES_FILE for
+# kubernetes/apply.sh --print in scripts/validate.sh, so it sets every key apply.sh requires.
+publishedServerUrl: "http://192.0.2.5:8096"
 nodeSelector:
   kubernetes.io/hostname: test-node
 gpu:

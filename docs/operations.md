@@ -2,7 +2,10 @@
 
 ## Daily
 
-- Health: `scripts/healthcheck.sh` (any LAN host) or `WITH_KUBECTL=1 scripts/healthcheck.sh` (mr0).
+- Health: `JELLYFIN_URL=http://192.168.x.x:8096 scripts/healthcheck.sh` (any LAN host; `JELLYFIN_URL` is
+  required, no default) or `WITH_KUBECTL=1 SKIP_HTTP=1 scripts/healthcheck.sh` (mr0).
+- Environment values (IP, CIDRs, NAS, nodes): edit the external file on mr0, then
+  `kubernetes/apply.sh --diff` and `kubernetes/apply.sh` ([README](../README.md#where-real-values-live)).
 - Logs: `kubectl -n mr-do-jellyfin logs deploy/mr-do-jellyfin -c jellyfin` and the server log files
   in `/config/log/` (on mr2: `/var/lib/mr-jellyfin/config/log/`).
 - Backups: run daily at 03:15 (Europe/Zurich), see [backup-recovery.md](backup-recovery.md).
@@ -48,7 +51,7 @@ it survives app syncs. Its recovery after a total loss: create a new key (above)
    `appVersion`/`version`. `scripts/validate.sh` must pass.
 5. Merge. Argo CD syncs; `Recreate` stops the old pod first. Watch
    `kubectl -n mr-do-jellyfin get pods -w` and the startup log (migrations).
-6. `scripts/healthcheck.sh`, play one title, check the dashboard for errors.
+6. `JELLYFIN_URL=... scripts/healthcheck.sh`, play one title, check the dashboard for errors.
 
 Digest lookup:
 

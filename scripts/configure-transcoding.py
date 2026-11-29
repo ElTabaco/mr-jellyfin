@@ -7,7 +7,8 @@ Encoding options: /System/Configuration/encoding. Trickplay options: TrickplayOp
 /System/Configuration (server configuration). Each is read in full, updated and re-read.
 
 Usage (from a LAN host; key never on argv):
-    JELLYFIN_API_KEY=... scripts/configure-transcoding.py [--url http://192.168.0.5:8096] [--dry-run]
+    JELLYFIN_URL=http://<LB IP>:8096 JELLYFIN_API_KEY=... scripts/configure-transcoding.py [--dry-run]
+    (--url <URL> instead of JELLYFIN_URL; one of the two is required, there is no default)
     or: scripts/configure-transcoding.py < keyfile   (key read from stdin when the env var is unset)
 Rollback of HEVC/AV1 output: add --no-hevc-av1-encoding (sets AllowHevcEncoding and
 AllowAv1Encoding to false; a later run without the flag turns them on again).
@@ -87,11 +88,15 @@ def check_encoding(enc):
 def main():
     ap = argparse.ArgumentParser(
         description="Apply the verified AMD VA-API transcoding and trickplay settings.")
-    ap.add_argument("--url", default=os.environ.get("JELLYFIN_URL", "http://192.168.0.5:8096"))
+    ap.add_argument("--url", default=os.environ.get("JELLYFIN_URL", ""),
+                    help="Jellyfin base URL (default: $JELLYFIN_URL; required)")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--no-hevc-av1-encoding", action="store_true",
                     help="rollback: set AllowHevcEncoding and AllowAv1Encoding to false")
     args = ap.parse_args()
+    if not args.url:
+        sys.exit("JELLYFIN_URL is not set: export JELLYFIN_URL=http://<LB IP>:8096 or pass --url")
+    args.url = args.url.rstrip("/")
     settings = dict(SETTINGS)
     if args.no_hevc_av1_encoding:
         settings["AllowHevcEncoding"] = settings["AllowAv1Encoding"] = False

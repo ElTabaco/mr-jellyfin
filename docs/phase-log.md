@@ -250,6 +250,29 @@ Optimisations (measured 2026-11-28 in the running pod, details in
 - Resources reviewed and kept at 1 CPU / 2Gi request, 6 CPU / 8Gi limit
   ([hardware-compatibility.md](hardware-compatibility.md#resources-review-2026-11-28)).
 
+## Values out of the repository (2026-11-29)
+
+Owner decision: the repository stays public, and the real environment values are removed from the
+current tree (no history rewrite; older commits keep them).
+
+- `kubernetes/chart/values-production.yaml` deleted. Non-sensitive production settings are now
+  `values.yaml` defaults (`gpu.enabled`, `service.extraPorts [80]`, `service.addressPool`,
+  `persistence.media.size 458Gi`, `preflight.libraries` + `music`, `exporter.enabled` +
+  `extraCollectors`).
+- Sensitive keys (published URL, nodeSelector, LB IP, source ranges, LAN CIDRs, config/cache node,
+  NAS server/export, backup server/path) live only in mr0
+  `/srv/nfs4/homes/mr/jellyfin/deploy/values-production.yaml` (monthly per-app backup) and in the
+  Argo CD Application as `spec.source.helm.valuesObject`.
+- `kubernetes/application.yaml` references `values.yaml` only; `kubernetes/apply.sh` validates the
+  values file (required keys, no `---`, no tabs) and injects it (`--print`, `--diff`, apply with a
+  server-side dry run first).
+- Proof: the production render (values.yaml + external file) is byte-identical to the render of
+  `values.yaml` + `values-production.yaml` at eb82324. `scripts/validate.sh` renders production only
+  with `PROD_VALUES`, always checks `apply.sh --print`, and runs the new real-value guard
+  `scripts/check-no-real-values.sh` (also in CI).
+- Scripts (`healthcheck.sh`, `configure-transcoding.py`, `loadtest/*.py`) have no LAN address
+  defaults any more: `JELLYFIN_URL` / `PROMETHEUS_URL` are required.
+
 ## Open items
 
 - None.

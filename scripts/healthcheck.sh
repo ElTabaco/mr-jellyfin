@@ -5,10 +5,16 @@
 #          WITH_KUBECTL=1 scripts/healthcheck.sh  plus Kubernetes/Argo CD state (on mr0)
 #          On mr0/mr2 the LoadBalancer IP is not reachable from the node itself (externalTrafficPolicy
 #          Local + NetworkPolicy); there use WITH_KUBECTL=1 SKIP_HTTP=1 (health checked inside the pod).
-# Env:     JELLYFIN_URL (http://192.168.0.5:8096), NAMESPACE (mr-do-jellyfin), RELEASE (mr-do-jellyfin)
+# Env:     JELLYFIN_URL (required unless SKIP_HTTP=1, e.g. http://<LB IP>:8096), NAMESPACE (mr-do-jellyfin),
+#          RELEASE (mr-do-jellyfin)
 set -uo pipefail
 
-JELLYFIN_URL="${JELLYFIN_URL:-http://192.168.0.5:8096}"
+JELLYFIN_URL="${JELLYFIN_URL:-}"
+if [ "${SKIP_HTTP:-0}" != "1" ] && [ -z "$JELLYFIN_URL" ]; then
+    echo "JELLYFIN_URL is not set: export JELLYFIN_URL=http://<LB IP>:8096 (or SKIP_HTTP=1)" >&2
+    exit 2
+fi
+JELLYFIN_URL="${JELLYFIN_URL%/}"
 NAMESPACE="${NAMESPACE:-mr-do-jellyfin}"
 RELEASE="${RELEASE:-mr-do-jellyfin}"
 failures=0

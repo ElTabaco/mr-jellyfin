@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """Analyse the Phase 6 load test: in-pod samples (sampler.sh) + Prometheus over the test window.
-Usage: analyze.py samples.txt result.json"""
+Usage: PROMETHEUS_URL=http://<Prometheus LB IP>:9090 analyze.py samples.txt result.json"""
 import json
+import os
 import sys
 import urllib.parse
 import urllib.request
 from collections import defaultdict
 
-PROM = "http://192.168.0.12:9090"
+PROM = os.environ.get("PROMETHEUS_URL", "").rstrip("/")
+if not PROM:
+    sys.exit("PROMETHEUS_URL is not set: export PROMETHEUS_URL=http://<Prometheus LB IP>:9090")
 samples_file, result_file = sys.argv[1], sys.argv[2]
 res = json.load(open(result_file))
 t_start, t_end = res["started"], res["ended"]
