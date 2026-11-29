@@ -273,6 +273,23 @@ current tree (no history rewrite; older commits keep them).
 - Scripts (`healthcheck.sh`, `configure-transcoding.py`, `loadtest/*.py`) have no LAN address
   defaults any more: `JELLYFIN_URL` / `PROMETHEUS_URL` are required.
 
+## Library optimisations (2026-11-29)
+
+New idempotent script `scripts/configure-libraries.py` (Jellyfin API only, no chart change):
+
+- Trickplay (seek previews) on for Movies, Shows and Documentaries:
+  `EnableTrickplayImageExtraction` `true`, `ExtractTrickplayImagesDuringLibraryScan` `false` (the
+  nightly "Generate Trickplay Images" task at 03:00 creates them, scans stay fast),
+  `SaveTrickplayWithMedia` `false` (media is read-only). Music and Home Videos unchanged.
+  `TrickplayOptions` were already conservative (1 thread, `BelowNormal`, VA-API decode on,
+  hardware JPEG encode off) and were not changed.
+- Triggers for maintenance tasks that had none: Clean Activity Log daily 04:00, User data cleanup
+  weekly Sunday 04:30.
+- Applied live: dry run 5 changes, run "applied 5 setting(s)", dry run again "already as
+  configured". Re-GET `/Library/VirtualFolders` vs the snapshot taken before: only
+  `EnableTrickplayImageExtraction` changed, on exactly the three libraries. Clean Activity Log run
+  once by hand: Completed.
+
 ## Open items
 
 - None.
