@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # CI guard: fail if real home-lab values appear in tracked files. The repository is public; real
-# IPs, CIDRs, NAS host names and exports live only in the external values file on mr0 and in the
+# IPs, CIDRs, NAS host names and exports live only in the external values file kept on mr0 and in the
 # Argo CD Application (README.md, "Where real values live"). Docs use placeholders (192.168.x.x,
-# nasName.local, /volumeUSBX/...).
+# nasName.local, /volumeUSBX/..., /nfsExportX/mr/...).
 #
 # Usage: scripts/check-no-real-values.sh [repo-root]
 # The word patterns use a character class (r[i]... ) so this file does not contain the strings
@@ -17,6 +17,7 @@ PATTERNS=(
     'r[i]emerk'                  # NAS host name
     'volume[U]SB1'               # NAS export (Synology USB volume)
     'mr0[.]local'                # NFS server name of the backup share
+    '/[s]rv/nfs[0-9]*(/|[^a-z0-9_-]|$)'  # NFS export directory of the backup share (placeholder /nfsExportX)
 )
 
 cd "$ROOT"

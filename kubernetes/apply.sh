@@ -9,7 +9,7 @@
 #   kubernetes/apply.sh --diff     kubectl diff against the live object(s), changes nothing
 #   --gpu                          also the GPU device plugin Application (Phase 4), any mode
 #
-# Env:   VALUES_FILE  default /srv/nfs4/homes/mr/jellyfin/deploy/values-production.yaml
+# Env:   VALUES_FILE  REQUIRED, no default: the external values file (README "Where real values live")
 # Needs: bash, awk, sed, grep, kubectl (not for --print). No yq / PyYAML needed.
 #
 # VALUES_FILE rules: plain YAML block maps (comments allowed), no "---"/"..." document markers,
@@ -17,7 +17,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-VALUES_FILE="${VALUES_FILE:-/srv/nfs4/homes/mr/jellyfin/deploy/values-production.yaml}"
+VALUES_FILE="${VALUES_FILE:-}"
 APP_TEMPLATE="$SCRIPT_DIR/application.yaml"
 GPU_APP="$SCRIPT_DIR/platform/gpu-device-plugin/application.yaml"
 MARKER='@@VALUES_OBJECT@@'
@@ -63,6 +63,7 @@ for arg in "$@"; do
 done
 
 # ── Validate VALUES_FILE ──
+[ -n "$VALUES_FILE" ] || die "VALUES_FILE is required (no default; the file lives outside the repository - README \"Where real values live\")"
 [ -f "$VALUES_FILE" ] || die "VALUES_FILE not found: $VALUES_FILE"
 [ -s "$VALUES_FILE" ] || die "VALUES_FILE is empty: $VALUES_FILE"
 VALUES="$(sed 's/\r$//' "$VALUES_FILE")"

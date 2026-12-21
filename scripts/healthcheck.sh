@@ -3,7 +3,7 @@
 #
 # Usage:   scripts/healthcheck.sh                 HTTP checks only (any LAN host)
 #          WITH_KUBECTL=1 scripts/healthcheck.sh  plus Kubernetes/Argo CD state (on mr0)
-#          On mr0/mr2 the LoadBalancer IP is not reachable from the node itself (externalTrafficPolicy
+#          On mr0/mr2 the LoadBalancer IP cannot be reached from the node itself (externalTrafficPolicy
 #          Local + NetworkPolicy); there use WITH_KUBECTL=1 SKIP_HTTP=1 (health checked inside the pod).
 # Env:     JELLYFIN_URL (required unless SKIP_HTTP=1, e.g. http://<LB IP>:8096), NAMESPACE (mr-do-jellyfin),
 #          RELEASE (mr-do-jellyfin)

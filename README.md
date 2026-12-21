@@ -10,14 +10,14 @@ k3s cluster, deployed by Argo CD from this repository. LAN only.
 | Jellyfin | 12.4, image `docker.io/jellyfin/jellyfin:12.4.20261026-211555@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771` |
 | URL | `http://192.168.x.x` (port 80) or `http://192.168.x.x:8096` (MetalLB, LAN `192.168.x.x/24` only, plain HTTP) |
 | Node | `mr2` (AMD Ryzen 7 7840HS, Radeon 780M iGPU, VCN 4.0) |
-| Media | Synology DS220+ `nasName.local:/volumeUSBX/usbshare/media` (USB SSD, 458 GB) over NFSv4.1, read-only |
+| Media | Synology NAS `nasName.local:/volumeUSBX/usbshare/media` (USB SSD, 458 GB) over NFSv4.1, read-only |
 | State | node-local SSD on mr2: `/var/lib/mr-jellyfin/{config,cache}` |
-| Backups | daily 03:15 Europe/Zurich to `controlNode.local:/srv/nfs4/homes/mr/jellyfin/backup`, 14 kept |
+| Backups | daily 03:15 Europe/Zurich to `controlNode.local:/nfsExportX/mr/jellyfin/backup`, 14 kept |
 | Status | In production (Phase 7 acceptance passed 2026-11-11): VA-API, monitoring and alerts; see [docs/phase-log.md](docs/phase-log.md) |
 
-Addresses and host names in this README and `docs/` are placeholders (`192.168.x.x`, `192.168.x.0/24`,
-`nasName.local`, `controlNode.local`, `<mr2-ip>`, ...). The real deployment values are not in this
-repository; see [Where real values live](#where-real-values-live).
+Addresses, host names and NFS export paths in this README and `docs/` are placeholders (`192.168.x.x`,
+`192.168.x.0/24`, `nasName.local`, `controlNode.local`, `/nfsExportX/mr`, `<mr2-ip>`, ...). The real
+deployment values are not in this repository; see [Where real values live](#where-real-values-live).
 
 ## Where real values live
 
@@ -26,7 +26,7 @@ target, published URL) exist in exactly two places, never in Git:
 
 | Copy | Location | Role |
 |---|---|---|
-| Values file (source of truth) | mr0 `/srv/nfs4/homes/mr/jellyfin/deploy/values-production.yaml` (NFS share, user `mr`) | edited by hand; read by `kubernetes/apply.sh` |
+| Values file (source of truth) | mr0 `/nfsExportX/mr/jellyfin/deploy/values-production.yaml` (NFS share, user `mr`) | edited by hand; read by `kubernetes/apply.sh` |
 | Argo CD Application | `argocd/mr-do-jellyfin` `spec.source.helm.valuesObject` (cluster) | what Argo CD renders with, on top of `values.yaml` from Git |
 
 - The values file is covered by mr0's monthly `backup.timer` (archive
@@ -36,7 +36,7 @@ target, published URL) exist in exactly two places, never in Git:
   `kubernetes/apply.sh` refuses to run if one of them is missing or empty.
 - File format: plain YAML maps (comments allowed), no `---` document markers, no tabs.
 - `scripts/check-no-real-values.sh` (CI) fails if a concrete `192.168.*` address, the NAS name or
-  export, or the backup NFS server name appears in a tracked file.
+  export, or the backup NFS server name or export directory appears in a tracked file.
 
 Template (placeholders, replace every value):
 
@@ -61,12 +61,13 @@ persistence:
     path: /volumeUSBX/usbshare/media
   backup:
     server: controlNode.local
-    path: /srv/nfs4/homes/mr/jellyfin/backup
+    path: /nfsExportX/mr/jellyfin/backup
 ```
 
 Apply or change the values (on mr0, from a checkout of this repository):
 
 ```console
+export VALUES_FILE=/nfsExportX/mr/jellyfin/deploy/values-production.yaml   # required, no default
 kubernetes/apply.sh --print   # generated Application (valuesObject = the file), no cluster access
 kubernetes/apply.sh --diff    # kubectl diff against the live Application
 kubernetes/apply.sh           # kubectl apply --dry-run=server, then kubectl apply
@@ -143,7 +144,7 @@ scripts/
 | `mr-do-jellyfin-pvc-config` | `/config` | local PV, Retain | mr2 `/var/lib/mr-jellyfin/config` | 20Gi | RWO |
 | `mr-do-jellyfin-pvc-cache` | `/cache` | local PV, Retain | mr2 `/var/lib/mr-jellyfin/cache` | 50Gi | RWO |
 | `mr-do-jellyfin-pvc-media` | `/media` | NFS PV, Retain | `nasName.local:/volumeUSBX/usbshare/media` | 458Gi | ROX, read-only |
-| `mr-do-jellyfin-pvc-backup` | `/backup` (backup job only) | NFS PV, Retain | `controlNode.local:/srv/nfs4/homes/mr/jellyfin/backup` | 50Gi | RWX |
+| `mr-do-jellyfin-pvc-backup` | `/backup` (backup job only) | NFS PV, Retain | `controlNode.local:/nfsExportX/mr/jellyfin/backup` | 50Gi | RWX |
 | `transcode` | `/transcode` | emptyDir | mr2 node disk | limit 30Gi | wiped on restart |
 | `tmp` | `/tmp`, `/var/tmp` (subPath `var-tmp`) | emptyDir | mr2 node disk | limit 2Gi (shared) | wiped on restart |
 
@@ -243,7 +244,7 @@ placeholders. All other keys run with the `values.yaml` default in production.
 | `persistence.media.server` / `path` | `""` / `""` | **external** | `nasName.local` / `/volumeUSBX/usbshare/media` | NAS NFS host name and export (required) |
 | `persistence.media.size` / `readOnly` | `458Gi` / `true` | values.yaml | = default | media PV |
 | `persistence.media.mountOptions` | `nfsvers=4.1, hard, timeo=600, retrans=3, noatime` | values.yaml | = default | NFS mount options |
-| `persistence.backup.server` / `path` | `""` / `""` | **external** | `controlNode.local` / `/srv/nfs4/homes/mr/jellyfin/backup` | backup NFS target (required when `backup.enabled`) |
+| `persistence.backup.server` / `path` | `""` / `""` | **external** | `controlNode.local` / `/nfsExportX/mr/jellyfin/backup` | backup NFS target (required when `backup.enabled`) |
 | `persistence.backup.size` / `mountOptions` | `50Gi` / `nfsvers=4.1, hard, timeo=600, retrans=3` | values.yaml | = default | backup PV |
 | `persistence.transcode.sizeLimit` | `30Gi` | values.yaml | = default | `/transcode` emptyDir |
 | `persistence.tmp.sizeLimit` | `2Gi` | values.yaml | = default | `/tmp` emptyDir |
@@ -332,7 +333,7 @@ the state before).
 
 ```console
 scripts/validate.sh       # static checks, no cluster access (renders ci/test-values.yaml)
-PROD_VALUES=/srv/nfs4/homes/mr/jellyfin/deploy/values-production.yaml STRICT=1 scripts/validate.sh
+PROD_VALUES=/nfsExportX/mr/jellyfin/deploy/values-production.yaml STRICT=1 scripts/validate.sh
                           # also renders the production values (before deploying)
 ```
 

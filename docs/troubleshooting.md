@@ -56,7 +56,7 @@ settings. The Jellyfin Android app is the better client on phones anyway (downlo
 - "Transcoding" although the client should Direct Play: check the client codec/container support
   and bitrate limit (user settings, client quality setting).
 - VA-API errors (`Failed to initialise VAAPI`, `No VA display found`): `gpu.enabled` and the device
-  plugin, then `vainfo` in the pod ([installation.md](installation.md#6-gpu-phase-4)); group 992 in
+  plugin, then `vainfo` in the pod ([installation.md](installation.md#7-gpu-phase-4)); group 992 in
   `id` output of the container.
 - Stutter with several transcodes: CPU throttling (`JellyfinCPUThrottled`), check that hardware
   encoding is active; NAS throughput (1 GbE links).

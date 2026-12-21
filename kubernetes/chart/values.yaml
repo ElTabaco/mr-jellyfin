@@ -1,7 +1,7 @@
 # Default values for mr-do-jellyfin (mr home lab defaults that are not environment-sensitive).
 # Environment values (IPs, CIDRs, node names, NAS host + exports, published URL) are NOT in Git:
-# they live in an external values file on mr0 (default
-# /srv/nfs4/homes/mr/jellyfin/deploy/values-production.yaml) and reach Argo CD only as
+# they live in an external values file kept on mr0 (kubernetes/apply.sh reads it from the path in
+# VALUES_FILE, which has no default) and reach Argo CD only as
 # spec.source.helm.valuesObject, injected by kubernetes/apply.sh. See README.md ("Where real values live").
 # Every value is documented in README.md ("Helm values").
 

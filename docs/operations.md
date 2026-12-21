@@ -5,7 +5,8 @@
 - Health: `JELLYFIN_URL=http://192.168.x.x:8096 scripts/healthcheck.sh` (any LAN host; `JELLYFIN_URL` is
   required, no default) or `WITH_KUBECTL=1 SKIP_HTTP=1 scripts/healthcheck.sh` (mr0).
 - Environment values (IP, CIDRs, NAS, nodes): edit the external file on mr0, then
-  `kubernetes/apply.sh --diff` and `kubernetes/apply.sh` ([README](../README.md#where-real-values-live)).
+  `kubernetes/apply.sh --diff` and `kubernetes/apply.sh`, both with `VALUES_FILE` set
+  ([README](../README.md#where-real-values-live)).
 - Logs: `kubectl -n mr-do-jellyfin logs deploy/mr-do-jellyfin -c jellyfin` and the server log files
   in `/config/log/` (on mr2: `/var/lib/mr-jellyfin/config/log/`).
 - Backups: run daily at 03:15 (Europe/Zurich), see [backup-recovery.md](backup-recovery.md).

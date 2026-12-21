@@ -1,13 +1,14 @@
 # Installation
 
 Run cluster commands on mr0 (the only host with a working kubeconfig). Host changes need the
-owner's approval per phase ([phase-log.md](phase-log.md)). Addresses and host names below are
-placeholders; the real values live only in the external values file on mr0 (step 4).
+owner's approval per phase ([phase-log.md](phase-log.md)). Addresses, host names and the NFS export
+directory `/nfsExportX/mr` below are placeholders: replace them in every command. The real values
+live only in the external values file kept on mr0 (step 4).
 
 ## 1. NAS (Phase 2, done 2026-11-10)
 
-Synology DS220+ `nasName` (<nas-ip>, DHCP), DSM 7.3.2. Library on the USB SSD
-(WD Red SA500 500 GB, ext4), DSM share `usbmedia` = `/volumeUSBX/usbshare`:
+Synology NAS `nasName` (<nas-ip>, DHCP), DSM 7.3.2. Library on the USB SSD
+(500 GB, ext4), DSM share `usbmedia` = `/volumeUSBX/usbshare`:
 
 ```text
 /volumeUSBX/usbshare/media/
@@ -44,25 +45,25 @@ sudo install -d -o 1000 -g 1000 -m 0750 /var/lib/mr-jellyfin /var/lib/mr-jellyfi
 ## 3. Backup directory on mr0 (Phase 2)
 
 ```console
-sudo install -d -m 0775 /srv/nfs4/homes/mr/jellyfin /srv/nfs4/homes/mr/jellyfin/backup
+sudo install -d -m 0775 /nfsExportX/mr/jellyfin /nfsExportX/mr/jellyfin/backup
 ```
 
 The mr0 export squashes all clients to UID 0 (`all_squash,anonuid=0`), so the backup job can write.
 
-## 4. External values file on mr0
+## 4. External values file (kept on mr0)
 
 The environment values are not in Git ([README: Where real values live](../README.md#where-real-values-live)).
 Create the file once on mr0, as user `mr`, from the template in the README (replace every placeholder):
 
 ```console
-install -d -m 0750 /srv/nfs4/homes/mr/jellyfin/deploy
-install -m 0640 /dev/null /srv/nfs4/homes/mr/jellyfin/deploy/values-production.yaml
-${EDITOR:-vi} /srv/nfs4/homes/mr/jellyfin/deploy/values-production.yaml
+install -d -m 0750 /nfsExportX/mr/jellyfin/deploy
+install -m 0640 /dev/null /nfsExportX/mr/jellyfin/deploy/values-production.yaml
+${EDITOR:-vi} /nfsExportX/mr/jellyfin/deploy/values-production.yaml
 ```
 
 - Plain YAML maps, comments allowed; no `---`, no tabs. Keys marked **external** in the README's
   Helm values table; `kubernetes/apply.sh` names any missing or empty key.
-- The directory is inside `/srv/nfs4/homes/mr/jellyfin`, so mr0's monthly `backup.timer` archives it
+- The directory is inside `/nfsExportX/mr/jellyfin`, so mr0's monthly `backup.timer` archives it
   ([backup-recovery.md](backup-recovery.md#external-values-file)). The backup CronJob only touches
   `jellyfin/backup/`.
 
@@ -83,6 +84,7 @@ On mr0:
 
 ```console
 git clone https://github.com/ElTabaco/mr-jellyfin.git && cd mr-jellyfin
+export VALUES_FILE=/nfsExportX/mr/jellyfin/deploy/values-production.yaml   # required, no default
 kubernetes/apply.sh --print   # check the generated Application (valuesObject = the values file)
 kubernetes/apply.sh --diff    # changes against the live Application (first install: all new)
 kubernetes/apply.sh           # server-side dry run, then apply
@@ -90,9 +92,10 @@ kubectl -n mr-do-jellyfin get pods -w
 JELLYFIN_URL=http://192.168.x.x:8096 scripts/healthcheck.sh   # from a LAN host (not mr0/mr2)
 ```
 
-`VALUES_FILE=<path>` selects another values file. Never `kubectl apply -f kubernetes/application.yaml`
-directly (no values -> ComparisonError until `apply.sh` runs again). Change a value later: edit the
-file on mr0, then `kubernetes/apply.sh --diff` and `kubernetes/apply.sh`.
+`VALUES_FILE` is required (no default): `apply.sh` stops before anything runs when it is unset.
+Never `kubectl apply -f kubernetes/application.yaml` directly (no values -> ComparisonError until
+`apply.sh` runs again). Change a value later: edit the file on mr0, then, with `VALUES_FILE` set,
+`kubernetes/apply.sh --diff` and `kubernetes/apply.sh`.
 
 Then in the browser `http://192.168.x.x:8096`: run the setup wizard, create the admin account
 (strong password, stored in the password manager), create libraries
@@ -103,6 +106,7 @@ After setup: create the API key Secret ([operations.md](operations.md#api-key-se
 ## 7. GPU (Phase 4)
 
 ```console
+export VALUES_FILE=/nfsExportX/mr/jellyfin/deploy/values-production.yaml   # as in step 6
 kubernetes/apply.sh --gpu
 kubectl get node mr2 -o jsonpath='{.status.allocatable}'   # devic.es/dri-render: "1"
 ```
