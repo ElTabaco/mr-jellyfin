@@ -79,7 +79,7 @@ if printf '%s\n' "$content" | grep -Ev '^( |-( |$)|[A-Za-z0-9_."'"'"'/-]+:( |$))
     die "VALUES_FILE: every top-level line must be a 'key:' map entry (offending lines above)"
 fi
 first_line="${content%%$'\n'*}"
-printf '%s\n' "$first_line" | grep -qE '^[A-Za-z0-9_."'"'"'/-]+:( |$)' ||
+grep -qE '^[A-Za-z0-9_."'"'"'/-]+:( |$)' <<< "$first_line" ||
     die "VALUES_FILE must start with a top-level 'key:' map entry (not a list or scalar)"
 
 # Dotted paths of all map keys that are set (non-empty scalar/flow value or nested children),
@@ -110,7 +110,7 @@ set_keys="$(printf '%s\n' "$VALUES" | awk -v sq="'" '
 ')"
 missing=()
 for k in "${REQUIRED_KEYS[@]}"; do
-    printf '%s\n' "$set_keys" | grep -qxF "$k" || missing+=("$k")
+    grep -qxF "$k" <<< "$set_keys" || missing+=("$k")
 done
 [ "${#missing[@]}" -eq 0 ] || die "VALUES_FILE $VALUES_FILE lacks required non-empty key(s): ${missing[*]}"
 
