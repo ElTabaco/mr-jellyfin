@@ -35,8 +35,9 @@ target, published URL) exist in exactly two places, never in Git:
 - Keys that belong in the file: column "Set in" = **external** in [Helm values](#helm-values).
   `kubernetes/apply.sh` refuses to run if one of them is missing or empty.
 - File format: plain YAML maps (comments allowed), no `---` document markers, no tabs.
-- `scripts/check-no-real-values.sh` (CI) fails if a concrete `192.168.*` address, the NAS name or
-  export, or the backup NFS server name or export directory appears in a tracked file.
+- `scripts/check-no-real-values.sh` (CI) fails if a concrete `192.168.*` address, a `.local` host name
+  other than the placeholders, a numbered NAS USB volume or an NFS export directory appears in a
+  tracked file.
 
 Template (placeholders, replace every value):
 
@@ -116,7 +117,7 @@ scripts/
   restore.sh                      list / restore files backup / stage API archive
   healthcheck.sh                  HTTP + Kubernetes + Argo CD health
   check-no-secrets.sh             secret scan (CI)
-  check-no-real-values.sh         real-value guard: no home-lab IPs / NAS names in tracked files (CI)
+  check-no-real-values.sh         real-value guard: no home-lab IPs, host names or exports (CI)
   configure-transcoding.py        apply the verified VA-API encoding + trickplay settings through the Jellyfin API
   configure-libraries.py          library trickplay options + maintenance task triggers through the Jellyfin API
   loadtest/                       four-viewer load test: media generator, synthetic clients, in-pod sampler, analysis
