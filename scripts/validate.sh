@@ -5,7 +5,7 @@
 #          PROD_VALUES=/path/to/values-production.yaml STRICT=1 scripts/validate.sh   (before deploy)
 # Env:     K8S_VERSION  Kubernetes version for schema validation (default 1.37.2 = cluster version)
 #          PROD_VALUES  external production values file (not in Git; on mr0:
-#                       /srv/nfs4/homes/mr/jellyfin/deploy/values-production.yaml). Unset = the
+#                       /nfsExportX/mr/jellyfin/deploy/values-production.yaml). Unset = the
 #                       production render is skipped (CI). Rendered as values.yaml + PROD_VALUES.
 #          STRICT=1     production values must render completely (no PENDING values); use before deploy
 #          PYTHON       Python interpreter with PyYAML (default python3)

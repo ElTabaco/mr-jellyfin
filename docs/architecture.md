@@ -22,7 +22,7 @@ State: Phase 1 design. Facts marked (P0) were measured in Phase 0 discovery on 2
         |                                   |
         | NFSv4.1 read-only                 | NFSv4.1 rw
         v                                   v
- nasName.local (Synology DS220+)            controlNode.local:/srv/nfs4/homes/mr/jellyfin/backup
+ nasName.local (Synology NAS)               controlNode.local:/nfsExportX/mr/jellyfin/backup
  /volumeUSBX/usbshare/media (USB SSD)
 
  kube-system: DaemonSet generic-device-plugin (mr2 only) -> announces devic.es/dri-render
@@ -54,7 +54,7 @@ State: Phase 1 design. Facts marked (P0) were measured in Phase 0 discovery on 2
 | Transcode segments | emptyDir `/transcode` (30 GiB limit) | temporary, wiped on restart |
 | Temporary files | emptyDir `/tmp` (2 GiB limit) | temporary |
 | Media | Synology NFS export, read-only PV | central storage; Jellyfin never writes to it |
-| Backups | mr0 NFS (`/srv/nfs4/homes/mr/jellyfin/backup`) | same pattern as other mr-do-* apps; included in mr0's monthly archive |
+| Backups | mr0 NFS (`/nfsExportX/mr/jellyfin/backup`) | same pattern as other mr-do-* apps; included in mr0's monthly archive |
 
 Database, server config and plugin config share one volume on purpose: they are one consistent
 state (the database references plugin and library ids), and a backup or restore must treat them

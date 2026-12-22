@@ -37,7 +37,7 @@
 
 ## Phase 2 results (2026-11-10)
 
-NAS (Synology DS220+, DSM 7.3.2-86009 Update 5):
+NAS (Synology, DSM 7.3.2-86009 Update 5):
 - Onboarded for Hermes (SSH key for nasUser; DSM home dir mode 777 -> 755, required for key login).
 - A1: created `media/series`, `media/documentaries`, `media/home-videos` (owner nasUser:users).
 - A2: 79 episode files moved from `movies/anime` to `series/` with Jellyfin names:
@@ -53,7 +53,7 @@ NAS (Synology DS220+, DSM 7.3.2-86009 Update 5):
 
 Hosts:
 - B: mr2 `/var/lib/mr-jellyfin/{config,cache}` 1000:1000 0750 (850 GB free).
-- C: mr0 `/srv/nfs4/homes/mr/jellyfin/backup` 0775.
+- C: mr0 `/nfsExportX/mr/jellyfin/backup` 0775.
 
 Repository (D): `values-production.yaml` media `nasName.local:/volumeUSBX/usbshare/media`, 458Gi,
 libraries + `music`. `STRICT=1 scripts/validate.sh`: PASSED (31 objects valid against k8s 1.37.2).
@@ -84,7 +84,7 @@ Deployment (`kubectl apply -f kubernetes/application.yaml` on mr0, then Argo CD)
   (EF Core migration warnings on the fresh database only).
 - LAN (from the Hermes host): `/health` 200, `/web/` 200, `/System/Info/Public`, `/metrics` ok.
 - Probes work with the NetworkPolicy; a pod in another namespace is refused (NetworkPolicy works).
-  The LB IP / ClusterIP is not reachable from the nodes themselves (by design, see troubleshooting).
+  The LB IP / ClusterIP cannot be reached from the nodes themselves (by design, see troubleshooting).
 - Prometheus `kubernetes-pods` job scrapes `<pod-ip>:8096/metrics`: up.
 
 Setup (owner in the browser): wizard done, admin user `mr`, remote access off, UPnP off, metadata
@@ -261,7 +261,7 @@ current tree (no history rewrite; older commits keep them).
   `extraCollectors`).
 - Sensitive keys (published URL, nodeSelector, LB IP, source ranges, LAN CIDRs, config/cache node,
   NAS server/export, backup server/path) live only in mr0
-  `/srv/nfs4/homes/mr/jellyfin/deploy/values-production.yaml` (monthly per-app backup) and in the
+  `/nfsExportX/mr/jellyfin/deploy/values-production.yaml` (monthly per-app backup) and in the
   Argo CD Application as `spec.source.helm.valuesObject`.
 - `kubernetes/application.yaml` references `values.yaml` only; `kubernetes/apply.sh` validates the
   values file (required keys, no `---`, no tabs) and injects it (`--print`, `--diff`, apply with a
